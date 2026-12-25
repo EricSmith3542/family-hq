@@ -35,3 +35,7 @@ The database keeps the password it was first created with. If you lose or change
 `.env`, the server can no longer sign in to it.
 
 This is separate from the development setup, and has its own database.
+
+## License
+
+[MIT](LICENSE)
