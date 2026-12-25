@@ -1,6 +1,10 @@
 spring:
   application:
     name: family-hq
+  datasource:
+    hikari:
+      # Fail quickly when the database is down, instead of waiting 30 seconds.
+      connection-timeout: 3000
 
 server:
   # Only this computer can connect unless a deployment deliberately changes it.
@@ -15,3 +19,7 @@ management:
   endpoint:
     health:
       show-details: never
+      group:
+        # Lets the web page tell a database problem from a server problem.
+        database:
+          include: db

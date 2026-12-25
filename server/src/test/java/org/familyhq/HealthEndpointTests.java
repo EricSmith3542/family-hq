@@ -29,6 +29,13 @@ class HealthEndpointTests {
 	}
 
 	@Test
+	void databaseHealthIsReportedSeparately() {
+		client.get().uri("/actuator/health/database").exchange()
+				.expectStatus().isOk()
+				.expectBody().jsonPath("$.status").isEqualTo("UP");
+	}
+
+	@Test
 	void otherManagementEndpointsAreNotExposed() {
 		client.get().uri("/actuator/env").exchange()
 				.expectStatus().isNotFound();
