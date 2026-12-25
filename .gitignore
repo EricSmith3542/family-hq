@@ -1,1 +1,4 @@
 /private/
+
+# Passwords and other settings for this computer
+.env
