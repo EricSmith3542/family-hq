@@ -73,8 +73,9 @@ permissions, validates and saves them.
 - Safari has a known database-opening bug. PowerSync
   [recommends `OPFSCoopSyncVFS`](https://docs.powersync.com/client-sdks/reference/javascript-web-storage)
   until it is fixed.
-- Conflicts: last write wins per field to begin with. An edit
-  beats a deletion, so nobody loses an item they still use. See
+- Conflicts: changes to different fields are combined. If two people change the
+  same field, both versions are kept as separate items. An edit beats a deletion.
+  See
   [0004](0004-keep-data-someone-still-uses.md).
 
 **Fallback:** a small custom sync (local queue of changes plus a "what changed

@@ -58,7 +58,9 @@ Add PowerSync and the Spring save endpoint.
 
 - [ ] The app opens and shows its data in airplane mode.
 - [ ] Offline edits on two devices both arrive after reconnecting.
-- [ ] Editing the same field on both gives the documented result.
+- [ ] Two people changing the same field get two items, each with its editor's name
+      in the title. Retrying the upload does not add a third.
+- [ ] Two people changing different fields get one item with both changes.
 - [ ] An item nobody else edited stays deleted after an offline device reconnects.
 - [ ] An item deleted on one device and edited on another is kept with the edit,
       whichever device reconnects first.
@@ -143,6 +145,9 @@ Record the results in each decision, then mark it Accepted or replace it.
 3. **Reminders and calendar,** including escalating presets.
 4. **Meals:** recipes first, then receipts and suggestions.
 5. **Email triage.**
+
+Noted for later, with no date: [merging copies](decisions/0004-keep-data-someone-still-uses.md#later-merging-copies)
+of items that two people edited at once.
 
 Documentation automation can start with the foundation, using decision records
 as its source.

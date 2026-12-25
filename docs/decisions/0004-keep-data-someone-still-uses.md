@@ -62,7 +62,33 @@ as the usual behaviour. Our save endpoint decides instead:
 - Permission checks still come first. An edit cannot restore an item the person is
   not allowed to change.
 
-## Open question
+## Two people editing the same item
 
-When two people edit the same field of the same item, the last one received
-currently replaces the other. The replaced value could be kept in a short history.
+This applies when the second person had not yet seen the first person's edit.
+
+| What changed | Result |
+|---|---|
+| Different fields, such as one renames it and the other ticks it off | One item with both changes |
+| The same field, to the same value | One item |
+| The same field, to different values | Two items, each with its editor's name added to the title |
+| The same field, by one person on two devices | One item, with the last change received |
+
+For example, if Alex renames "Milk" to "Oat milk" and Sam renames it to "Soy milk",
+the list shows "Oat milk (Alex)" and "Soy milk (Sam)".
+
+- The first edit to reach the server keeps the original item. The second becomes a
+  new item.
+- The new item records which item it was copied from, so a later merge feature can
+  find the pair.
+- Sending the same edit twice must not create another copy.
+- Features that add things up or send reminders must allow for copies. For
+  example, a copied subscription must not count twice in a monthly total.
+
+## Later: merging copies
+
+**Not part of the prototype or the early product.** People tidy up copies by
+editing or deleting them until this exists.
+
+A merge feature would show copies side by side, let someone choose what to keep
+from each, and combine them into one item. It must follow the principle above:
+nothing is discarded without a person choosing it.
