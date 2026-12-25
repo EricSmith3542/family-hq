@@ -1,0 +1,24 @@
+# Development database only. bootRun starts it automatically.
+name: family-hq-dev
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: familyhq
+      POSTGRES_USER: familyhq
+      # Not a real secret: this database holds made-up data and only this
+      # computer can reach it.
+      POSTGRES_PASSWORD: dev-only
+    ports:
+      # An unusual port, to avoid clashing with another Postgres on this computer.
+      - "127.0.0.1:54320:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U familyhq"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  postgres-data:

@@ -1,0 +1,153 @@
+# Prototype plan
+
+The prototype exists to prove or disprove the risky parts of
+decisions [0001](decisions/0001-foundation.md),
+[0002](decisions/0002-remote-access.md),
+[0003](decisions/0003-movable-server-and-backups.md) and
+[0004](decisions/0004-keep-data-someone-still-uses.md). It is not the first version of the
+product. Use made-up data throughout, including test emails.
+
+## Scope
+
+One shared list, one private list, and one reminder, on all four device types:
+macOS, Windows, Android and iPhone.
+
+Not included: subscriptions, meals, visual design, or email beyond the checks in
+steps 5 and 7.
+
+## Steps
+
+Riskiest first. Stop and revisit the decision if a step fails.
+
+The work has two stages, so it can begin before remote access is set up:
+
+- **Stage A, home network only:** steps 1 to 7, except the items marked *(remote)*.
+  The domain points to the server's address on the home network.
+- **Stage B, remote:** step 8, then the items marked *(remote)*. This uses
+  Tailscale, as chosen in [0002](decisions/0002-remote-access.md).
+
+Stage A must use a trusted network. On shared Wi-Fi, other people may be able to
+reach the server, so keep to made-up data and connect no real accounts there.
+
+### 1. Reachable app
+
+Spring Boot, PostgreSQL, Caddy and a minimal React app in Docker Compose, served
+over HTTPS from a test subdomain.
+
+- [ ] Installs and opens on all four devices.
+- [ ] The certificate is issued and renewed with no public ports open.
+- [ ] The name resolves on every device. Record any that need a DNS change.
+- [ ] *(remote)* Works over mobile data.
+- [ ] *(remote)* Is not reachable from a device outside the private network.
+- [ ] *(remote)* The web address is the same as in Stage A, with nothing
+      reinstalled.
+
+### 2. Notifications
+
+Web Push sent on a schedule by the server.
+
+- [ ] Arrives on all four devices with the app closed.
+- [ ] Still arrives on iPhone after a restart, and after a week without opening
+      the app.
+- [ ] Tapping it opens the snooze screen, and snoozing works.
+- [ ] Record whether action buttons appear on each device.
+
+### 3. Offline sync
+
+Add PowerSync and the Spring save endpoint.
+
+- [ ] The app opens and shows its data in airplane mode.
+- [ ] Offline edits on two devices both arrive after reconnecting.
+- [ ] Two people changing the same field get two items, each with its editor's name
+      in the title. Retrying the upload does not add a third.
+- [ ] Two people changing different fields get one item with both changes.
+- [ ] An item nobody else edited stays deleted after an offline device reconnects.
+- [ ] An item deleted on one device and edited on another is kept with the edit,
+      whichever device reconnects first.
+- [ ] An edit from a device that was offline during permanent removal recreates the
+      whole item.
+- [ ] Editing and then deleting an item on one offline device deletes it.
+- [ ] The person who deleted a kept item is told.
+- [ ] iPhone survives repeated reloads, force-quits and a week unused without
+      losing unsent changes.
+
+If only PowerSync fails, try the custom sync fallback before changing the client.
+
+### 4. Accounts and privacy
+
+Two test users.
+
+- [ ] Neither can see or change the other's private list, including by calling
+      the server directly.
+- [ ] The private list never appears in the other user's local database.
+- [ ] Removing a device's access stops it from syncing.
+
+### 5. Google
+
+One Google Cloud project in Personal mode.
+
+- [ ] Personal mode permits the Calendar and read-only Gmail permissions.
+- [ ] Sign-in works with the test subdomain.
+- [ ] Access still works after 8 days without signing in again.
+- [ ] With the server off, a calendar copy still alerts on iPhone and Android,
+      including in airplane mode.
+- [ ] A second person can complete the setup from written instructions.
+
+### 6. Handover and recovery
+
+- [ ] Hand over from Windows to Mac and back without losing changes.
+- [ ] The web address stays the same, and installed apps, sign-in and
+      notifications still work.
+- [ ] Changes made offline before a handover arrive afterwards.
+- [ ] Devices refuse to sync with an outdated server that is started by mistake.
+- [ ] A failed handover leaves the original server working.
+- [ ] Restore an encrypted backup with the original machine switched off.
+- [ ] *(remote)* Run the server from a different network with no router changes.
+
+### 7. AI connection
+
+- [ ] Summarize 10 made-up emails through `claude -p`, started by a button.
+- [ ] Record how much of the subscription limit this uses.
+- [ ] Tools are disabled, and an email containing instructions cannot cause
+      anything beyond a wrong summary.
+- [ ] A reached limit or expired sign-in gives a clear message.
+- [ ] Switching to an API key needs only a settings change.
+
+### 8. Tailscale *(remote)*
+
+- [ ] All four devices join, and a removed device loses access.
+- [ ] Devices can reach only the app's HTTPS port on the server computers.
+- [ ] The app works through our own domain, with no `ts.net` address in use.
+- [ ] It works on mobile data, both directly and through a relay.
+- [ ] Record battery use on both phones over a normal day.
+- [ ] Record whether the phones stay connected without being reopened.
+
+## Outcome
+
+Record the results in each decision, then mark it Accepted or replace it.
+
+| Result | Next step |
+|---|---|
+| All pass | Start the foundation |
+| Step 2 fails on iPhone, step 5 passes | Use Google Calendar for iPhone reminders |
+| Steps 2 and 5 both fail on iPhone | Reconsider paid Apple signing |
+| Devices cannot resolve the domain in step 1 | Change DNS on those devices, or use the network tool's own DNS |
+| Step 8 fails | Try NetBird's hosted plan with the same web address |
+| Step 7 fails | Use an API key, or postpone summaries |
+| Step 3 fails with both sync options | Limit iPhone to offline reading, or reconsider native |
+
+## After the prototype
+
+1. **Foundation:** accounts, sharing, restoring and clearing deleted items, backups,
+   tests, CI and secret scanning.
+2. **Subscription management,** including the basic payment and cancellation
+   reminders it needs.
+3. **Reminders and calendar,** including escalating presets.
+4. **Meals:** recipes first, then receipts and suggestions.
+5. **Email triage.**
+
+Noted for later, with no date: [merging copies](decisions/0004-keep-data-someone-still-uses.md#later-merging-copies)
+of items that two people edited at once.
+
+Documentation automation can start with the foundation, using decision records
+as its source.
