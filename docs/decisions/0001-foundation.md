@@ -73,8 +73,9 @@ permissions, validates and saves them.
 - Safari has a known database-opening bug. PowerSync
   [recommends `OPFSCoopSyncVFS`](https://docs.powersync.com/client-sdks/reference/javascript-web-storage)
   until it is fixed.
-- Conflicts: last write wins per field to begin with. Deletes are recorded, not
-  erased, so an offline device cannot bring back a deleted item.
+- Conflicts: last write wins per field to begin with. An edit
+  beats a deletion, so nobody loses an item they still use. See
+  [0004](0004-keep-data-someone-still-uses.md).
 
 **Fallback:** a small custom sync (local queue of changes plus a "what changed
 since" endpoint). The save endpoint is the same either way.

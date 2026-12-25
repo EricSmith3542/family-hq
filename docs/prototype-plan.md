@@ -2,8 +2,9 @@
 
 The prototype exists to prove or disprove the risky parts of
 decisions [0001](decisions/0001-foundation.md),
-[0002](decisions/0002-remote-access.md) and
-[0003](decisions/0003-movable-server-and-backups.md). It is not the first version of the
+[0002](decisions/0002-remote-access.md),
+[0003](decisions/0003-movable-server-and-backups.md) and
+[0004](decisions/0004-keep-data-someone-still-uses.md). It is not the first version of the
 product. Use made-up data throughout, including test emails.
 
 ## Scope
@@ -58,7 +59,13 @@ Add PowerSync and the Spring save endpoint.
 - [ ] The app opens and shows its data in airplane mode.
 - [ ] Offline edits on two devices both arrive after reconnecting.
 - [ ] Editing the same field on both gives the documented result.
-- [ ] A deleted item stays deleted after an offline device reconnects.
+- [ ] An item nobody else edited stays deleted after an offline device reconnects.
+- [ ] An item deleted on one device and edited on another is kept with the edit,
+      whichever device reconnects first.
+- [ ] An edit from a device that was offline during permanent removal recreates the
+      whole item.
+- [ ] Editing and then deleting an item on one offline device deletes it.
+- [ ] The person who deleted a kept item is told.
 - [ ] iPhone survives repeated reloads, force-quits and a week unused without
       losing unsent changes.
 
@@ -129,7 +136,8 @@ Record the results in each decision, then mark it Accepted or replace it.
 
 ## After the prototype
 
-1. **Foundation:** accounts, sharing, backups, tests, CI and secret scanning.
+1. **Foundation:** accounts, sharing, restoring and clearing deleted items, backups,
+   tests, CI and secret scanning.
 2. **Subscription management,** including the basic payment and cancellation
    reminders it needs.
 3. **Reminders and calendar,** including escalating presets.
