@@ -22,12 +22,20 @@
 		respond 404
 	}
 
+	# Built files have a new name whenever they change, so they can be kept. A
+	# missing one must stay "not found" rather than fall back to the main page.
+	handle /assets/* {
+		root * /srv
+		@exists file
+		header @exists Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# Everything else is checked every time, so updates arrive promptly. Addresses
+	# inside the app load the main page.
 	handle {
 		root * /srv
-		# Built files have a new name whenever they change, so they can be kept.
-		header /assets/* Cache-Control "public, max-age=31536000, immutable"
-		header /index.html Cache-Control no-cache
-		header / Cache-Control no-cache
+		header Cache-Control no-cache
 		try_files {path} /index.html
 		file_server
 	}
