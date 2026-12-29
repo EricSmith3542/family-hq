@@ -11,3 +11,7 @@ services:
   web:
     ports: !override
       - "127.0.0.1:8001:8000"
+
+  # The tests use this computer only, even if .env turns this on for the real app.
+  https:
+    profiles: !override [never]

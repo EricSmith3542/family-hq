@@ -66,7 +66,7 @@ services:
   web:
     build: ./web
     ports:
-      # The only way in, and only from this computer.
+      # Only from this computer.
       - "127.0.0.1:8000:8000"
     depends_on:
       server:
@@ -74,5 +74,26 @@ services:
       sync:
         condition: service_healthy
 
+  # Optional: lets your other devices in through Tailscale. See README.md.
+  https:
+    profiles: [https]
+    build: ./https
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+    ports:
+      # Never leave the address out: that would open the app to the whole Wi-Fi.
+      - "${TAILSCALE_ADDRESS:-127.0.0.1}:443:443"
+    extra_hosts:
+      # Lets the health check use the real name without leaving the container.
+      - "hq-test.${APP_DOMAIN:-invalid}:127.0.0.1"
+    volumes:
+      # The certificate. Let's Encrypt limits how often it can be requested.
+      - certificates:/data
+    depends_on:
+      web:
+        condition: service_healthy
+
 volumes:
   database:
+  certificates:

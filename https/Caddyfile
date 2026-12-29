@@ -1,0 +1,33 @@
+# Gives the app an HTTPS address for other devices, which phones need for offline use
+# and notifications. Everything it receives goes to the web container.
+{
+	admin off
+	persist_config off
+	# Only the HTTPS port is open, so there is nowhere to redirect from.
+	auto_https disable_redirects
+	servers {
+		protocols h1 h2
+	}
+}
+
+# One certificate for every name under the domain, because certificates are listed
+# publicly and this keeps the app's own name out of that list.
+*.{$APP_DOMAIN} {
+	tls {
+		issuer acme {
+			dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+			resolvers 1.1.1.1 1.0.0.1
+		}
+	}
+
+	@app host hq-test.{$APP_DOMAIN}
+	handle @app {
+		reverse_proxy web:8000 {
+			# Pass each synced change on immediately.
+			flush_interval -1
+		}
+	}
+	handle {
+		abort
+	}
+}

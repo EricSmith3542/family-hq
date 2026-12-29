@@ -23,7 +23,8 @@ Then, now and after every change:
 docker compose up --build --wait
 ```
 
-Open <http://127.0.0.1:8000>. Only this computer can reach it.
+Open <http://127.0.0.1:8000>. Only this computer can reach it, unless you
+[add other devices](#use-it-on-other-devices).
 
 There is no real sign-in yet. You are Alex, a made-up person. Open
 <http://127.0.0.1:8000/?as=sam> in a second window to be Sam, and tick "Pretend to be
@@ -41,6 +42,32 @@ The database keeps the password it was first created with. If you lose or change
 `.env`, the server can no longer sign in to it.
 
 This is separate from the development setup, and has its own database.
+
+## Use it on other devices
+
+Phones need HTTPS, and every device needs [Tailscale](https://tailscale.com/download),
+signed in to the same network. Until the app has real sign-in, **any device on that
+network can use it as either made-up person.**
+
+1. At Cloudflare, add a DNS record for your domain: type `A`, name `hq-test`, the
+   server computer's Tailscale address (`tailscale ip -4`), and DNS only.
+2. Create a Cloudflare API token from the "Edit zone DNS" template, for that domain only.
+3. Add these to `.env`, which Git ignores:
+
+   ```sh
+   COMPOSE_PROFILES=https
+   APP_DOMAIN=example.com
+   CLOUDFLARE_API_TOKEN=...
+   TAILSCALE_ADDRESS=100.x.y.z
+   ```
+
+4. On a Mac, in Docker Desktop, turn on Settings > Advanced > Allow privileged port
+   forwarding to external machines. Without it, macOS refuses the standard HTTPS port.
+5. Run `docker compose up --build --wait` again. The first certificate can take a few
+   minutes.
+
+Open `https://hq-test.example.com`, with your domain, on any of the devices. If it does
+not start, see `docker compose logs https`. Tailscale must be running first.
 
 ## License
 
