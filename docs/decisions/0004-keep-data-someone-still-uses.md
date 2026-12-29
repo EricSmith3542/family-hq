@@ -1,8 +1,8 @@
 # 0004: Keep data someone still uses
 
 - **Date:** 2026-12-24
-- **Status:** Principle accepted. The method is confirmed by step 3 of the
-  [prototype](../prototype-plan.md).
+- **Status:** Accepted. Step 3 of the [prototype](../prototype-plan.md) confirmed the
+  method in desktop browsers. iPhone checks are still to come.
 
 ## Principle
 
@@ -55,8 +55,12 @@ as the usual behaviour. Our save endpoint decides instead:
 - **An edit includes the device's full copy of the item,** so the server can
   recreate one that has been permanently removed. PowerSync sends only
   [changed fields](https://docs.powersync.com/handling-writes/write-path/concepts)
-  by default. It also holds back downloads while changes are waiting to upload, so
-  the full copy should still be on the device. The prototype must confirm this.
+  by default, so the copy is saved with the edit when the person makes it.
+- **Every change has its own ID,** which the server records. A change that is sent
+  again, because the reply was lost, is ignored.
+- **A change that can never be saved,** such as one with an empty title, is dropped,
+  and the person is told. Refusing it would hold back everything after it. Any other
+  failure keeps the change on the device, and it is sent again.
 - **A device's own earlier changes do not count as someone else's.** Otherwise,
   editing and then deleting an item while offline would wrongly keep it.
 - Permission checks still come first. An edit cannot restore an item the person is

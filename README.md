@@ -25,6 +25,10 @@ docker compose up --build --wait
 
 Open <http://127.0.0.1:8000>. Only this computer can reach it.
 
+There is no real sign-in yet. You are Alex, a made-up person. Open
+<http://127.0.0.1:8000/?as=sam> in a second window to be Sam, and tick "Pretend to be
+offline" to see what happens when two people change the same thing.
+
 | To | Run |
 |---|---|
 | Stop the app and keep its data | `docker compose down` |
