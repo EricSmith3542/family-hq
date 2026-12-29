@@ -3,6 +3,53 @@
 name: family-hq-test
 
 services:
+  server:
+    environment:
+      # The tests never contact a real AI or Google, whatever .env says.
+      FAMILY_HQ_AI_API_KEY: made-up
+      FAMILY_HQ_AI_BASE_URL: http://made-up-ai:8080
+      FAMILY_HQ_GOOGLE_CLIENT_ID: ""
+      FAMILY_HQ_SUBSCRIPTIONS_CHECK_EVERY: 1s
+
+  # Answers like the AI would, for some of the emails in made-up-emails.json.
+  made-up-ai:
+    image: node:24-slim
+    command: node /made-up-ai.mjs
+    configs:
+      - source: made-up-ai
+        target: /made-up-ai.mjs
+
   web:
     ports: !override
       - "127.0.0.1:8001:8000"
+
+configs:
+  # Written here, not in a file, because CI also uses this with the previous version.
+  made-up-ai:
+    content: |
+      import { createServer } from 'node:http'
+
+      const details = { cost: null, currency: null, frequency: null, renewalDate: null, lastPaymentDate: null }
+      const found = {
+        'billing@streamly.example': { name: 'Streamly', cost: 15.99, currency: 'USD', frequency: 'MONTHLY' },
+        'service@slowgardener.example': { name: 'The Slow Gardener', cost: 24, currency: 'GBP', frequency: 'QUARTERLY' },
+        'members@irongoose.example': { name: 'Iron Goose Gym', cost: 42, currency: 'USD', frequency: 'MONTHLY', status: 'CANCELLED' },
+      }
+
+      createServer(async (request, response) => {
+        let body = ''
+        for await (const chunk of request) body += chunk
+        const text = JSON.stringify(JSON.parse(body).messages)
+        const subscriptions = Object.entries(found)
+          .filter(([sender]) => text.includes('From: ' + sender))
+          .map(([, item]) => {
+            const day = text.match(/Received: ([0-9-]+)/)[1]
+            return { ...details, status: 'ACTIVE', lastPaymentDate: day, latestEmail: 1, ...item }
+          })
+        response.setHeader('Content-Type', 'application/json')
+        response.end(JSON.stringify({
+          id: 'msg_made_up', type: 'message', role: 'assistant', model: 'made-up',
+          content: [{ type: 'text', text: JSON.stringify({ subscriptions }), citations: null }],
+          stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 },
+        }))
+      }).listen(8080)

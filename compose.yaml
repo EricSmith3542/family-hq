@@ -29,6 +29,12 @@ services:
       # Prototype only: anyone who can open the app can act as Alex or Sam, with no
       # password. Remove this before the app holds anything real.
       FAMILY_HQ_MADE_UP_PEOPLE: "true"
+      # Optional, for finding subscriptions in email. Set these in .env. See README.md.
+      FAMILY_HQ_AI_API_KEY: ${AI_API_KEY:-}
+      FAMILY_HQ_AI_MODEL: ${AI_MODEL:-claude-opus-5-6}
+      FAMILY_HQ_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      FAMILY_HQ_GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      FAMILY_HQ_GOOGLE_TOKEN_KEY: ${GOOGLE_TOKEN_KEY:-}
     depends_on:
       database:
         condition: service_healthy
