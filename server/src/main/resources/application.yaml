@@ -5,6 +5,11 @@ spring:
     hikari:
       # Fail quickly when the database is down, instead of waiting 30 seconds.
       connection-timeout: 3000
+  task:
+    scheduling:
+      pool:
+        # With only one, a long email scan would hold up every other timed job.
+        size: 4
 
 server:
   # Only this computer can connect unless a deployment deliberately changes it.
