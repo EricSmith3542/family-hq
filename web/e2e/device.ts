@@ -11,8 +11,13 @@ export class Device {
     this.page = page
   }
 
-  static async open(browser: Browser, person: 'alex' | 'sam') {
+  static async open(
+    browser: Browser,
+    person: 'alex' | 'sam',
+    prepare?: (context: BrowserContext) => Promise<void>,
+  ) {
     const context = await browser.newContext()
+    await prepare?.(context)
     const device = new Device(context, await context.newPage())
     await device.page.goto(`/?as=${person}`)
     await expect(device.sync).toHaveText('Up to date.')

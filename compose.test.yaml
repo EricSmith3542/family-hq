@@ -3,6 +3,11 @@
 name: family-hq-test
 
 services:
+  server:
+    environment:
+      # The tests deliver notifications themselves. Nothing is sent to Google or others.
+      FAMILY_HQ_PUSH_CHECK_EVERY: 1h
+
   web:
     ports: !override
       - "127.0.0.1:8001:8000"
