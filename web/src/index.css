@@ -120,6 +120,11 @@ aside {
   overflow-wrap: anywhere;
 }
 
+.warning {
+  color: light-dark(#b3261e, #ffb4ab);
+  font-weight: 600;
+}
+
 .add-reminder {
   flex-wrap: wrap;
 }

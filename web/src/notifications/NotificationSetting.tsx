@@ -3,8 +3,10 @@ import type { Api } from '../api.ts'
 import type { Person } from '../sync/people.ts'
 import { isOn, isSupported, NotAllowed, refresh, turnOff, turnOn } from './push.ts'
 
+type Props = { api: Api; person: Person; hasReminders: boolean }
+
 /** Turns notifications on or off for this device. */
-export function NotificationSetting({ api, person }: { api: Api; person: Person }) {
+export function NotificationSetting({ api, person, hasReminders }: Props) {
   const [on, setOn] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
@@ -49,6 +51,11 @@ export function NotificationSetting({ api, person }: { api: Api; person: Person 
           {on ? 'Turn off' : 'Turn on'}
         </button>
       </p>
+      {on === false && !busy && hasReminders && (
+        <p role="alert" className="warning">
+          You will not be notified on this device. Press Turn on, then Allow if your browser asks.
+        </p>
+      )}
       {busy && <p role="status">One moment. The first time can take up to a minute.</p>}
       {problem && <p role="alert">{problem}</p>}
     </div>

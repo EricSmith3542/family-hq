@@ -41,7 +41,7 @@ export function Reminders({ api, person }: { api: Api; person: Person }) {
     <section aria-labelledby="reminders-heading">
       {openId && <SnoozeScreen key={openId} api={api} id={openId} onClose={close} />}
       <h2 id="reminders-heading">Reminders</h2>
-      <NotificationSetting api={api} person={person} />
+      <NotificationSetting api={api} person={person} hasReminders={Boolean(reminders?.length)} />
       <AddReminder api={api} onAdded={load} />
       {failed && <p role="alert">Reminders need a connection to the server.</p>}
       <ul className="items">

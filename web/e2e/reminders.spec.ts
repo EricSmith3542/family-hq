@@ -94,6 +94,7 @@ test('a due reminder is shown, and tapping it opens the snooze screen', async ({
   const secondsLeft = sql(`SELECT extract(epoch FROM due_at - now()) FROM reminder WHERE title = '${title}'`)
   expect(Number(secondsLeft)).toBeGreaterThan(5375)
   expect(Number(secondsLeft)).toBeLessThanOrEqual(5405)
+  await expect(page.getByText('You will not be notified on this device.')).toBeHidden()
   sql(`UPDATE reminder SET due_at = now() WHERE title = '${title}'`)
 
   const waiting = `SELECT content FROM push_message m JOIN push_subscription s ON s.id = m.subscription_id
@@ -137,6 +138,8 @@ test('opening the app from a notification can finish a reminder', async ({ brows
   await alex.page.getByLabel('Minutes').fill('1')
   await alex.page.getByRole('button', { name: 'Remind me' }).click()
   await expect(alex.page.getByRole('button', { name: `Open ${title}` })).toBeVisible()
+  const warning = alex.page.getByText('You will not be notified on this device.')
+  await expect(warning).toBeVisible()
   const id = sql(`SELECT id FROM reminder WHERE title = '${title}'`)
 
   await alex.page.goto(`/?as=alex&reminder=${id}`)
