@@ -7,7 +7,9 @@
 
 :8000 {
 	header {
-		Content-Security-Policy "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+		# 'wasm-unsafe-eval' lets the page run SQLite, its on-device database. It does
+		# not allow running text as code, as 'unsafe-eval' would.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
 		-Server
@@ -20,6 +22,20 @@
 	}
 	handle /actuator* {
 		respond 404
+	}
+
+	# Saving changes. The server's /internal addresses are deliberately not here.
+	handle /api/* {
+		reverse_proxy server:8080
+	}
+
+	# Receiving changes. The connection stays open, and each change is passed on
+	# immediately. The sync service's other addresses are for managing it.
+	@sync path /sync/stream /write-checkpoint2.json
+	handle @sync {
+		reverse_proxy sync:8080 {
+			flush_interval -1
+		}
 	}
 
 	# Built files have a new name whenever they change, so they can be kept. A

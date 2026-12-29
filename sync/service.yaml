@@ -1,0 +1,40 @@
+# Settings for the PowerSync service, which sends data to people's devices.
+telemetry:
+  # On by default. Nothing about this household leaves it.
+  disable_telemetry_sharing: true
+
+replication:
+  connections:
+    - type: postgresql
+      hostname: database
+      port: 5432
+      database: familyhq
+      username: powersync
+      password: !env PS_DB_PASSWORD
+      # Unencrypted, but only inside Docker's private network on one computer.
+      sslmode: disable
+
+storage:
+  type: postgresql
+  hostname: database
+  port: 5432
+  database: powersync_storage
+  username: powersync
+  password: !env PS_DB_PASSWORD
+  sslmode: disable
+
+port: 8080
+
+sync_config:
+  path: /config/streams.yaml
+  exit_on_error: true
+
+# Accepts only sign-ins issued by our own server.
+client_auth:
+  jwks_uri: http://server:8080/internal/public-keys
+  audience: [family-hq]
+
+system:
+  logging:
+    level: info
+    format: text
