@@ -150,6 +150,8 @@ products to use an API key. They do not directly address a personal, self-hosted
 app. The app must therefore never ask for, store or share Claude sign-in details,
 and must work with an API key if the rules change.
 
+The API key was built first. See [0005](0005-finding-subscriptions.md).
+
 The feature is optional. Everything else works without it.
 
 ## Security rules
@@ -174,7 +176,7 @@ The feature is optional. Everything else works without it.
 | Recipient | What it receives |
 |---|---|
 | Google | Calendar copies of reminders, using the outside title; Gmail already holds the email |
-| AI provider | Text of emails that pass a local filter, and later recipes and receipts |
+| AI provider | Text of emails that match a search for payments and renewals, and later recipes and receipts |
 | Push services | Encrypted notification contents, plus timing and device address |
 | Domain and DNS provider | The domain name, the server's private address and the owner's contact details |
 | Tailscale | Device names, addresses and connection details; encrypted traffic when a relay is needed |

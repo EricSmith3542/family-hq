@@ -142,7 +142,8 @@ Record the results in each decision, then mark it Accepted or replace it.
 1. **Foundation:** accounts, sharing, restoring and clearing deleted items (and old
    notices and change IDs), backups, tests, CI and secret scanning.
 2. **Subscription management,** including the basic payment and cancellation
-   reminders it needs.
+   reminders it needs. Finding subscriptions in email was
+   [started early](decisions/0005-finding-subscriptions.md).
 3. **Reminders and calendar,** including escalating presets.
 4. **Meals:** recipes first, then receipts and suggestions.
 5. **Email triage.**
