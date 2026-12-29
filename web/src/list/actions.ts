@@ -56,9 +56,17 @@ export async function dismissNotices(database: Database, ids: string[]) {
 /**
  * Keeps an item that someone else deleted. It returns to this device's list at once,
  * with the same id, so the server knows which item to bring back.
+ *
+ * Fails, and leaves the message in place, if the item's details have not arrived.
  */
 export async function keepItem(database: Database, noticeId: string) {
   await database.writeTransaction(async (tx) => {
+    const notice = await tx.getOptional<{ item_id: string | null }>(
+      'SELECT item_id FROM notice WHERE id = ?',
+      [noticeId],
+    )
+    if (!notice) return // Already dealt with, perhaps on another device.
+    if (!notice.item_id) throw new Error('The details of this item have not arrived')
     await tx.execute(
       `INSERT INTO list_item (id, title, done, version, _metadata)
        SELECT item_id, item_title, item_done, item_version, json_object(

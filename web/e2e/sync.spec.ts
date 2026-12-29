@@ -147,6 +147,27 @@ test('someone returning online sees what was deleted and can keep it', async ({ 
   await expect(sam.page.getByText(eggs)).toHaveCount(0)
 })
 
+test('pressing Keep after coming back online restores the item for everyone', async ({ browser }) => {
+  const milk = unique('Milk')
+  const [alex, sam] = [await Device.open(browser, 'alex'), await Device.open(browser, 'sam')]
+  await alex.add(milk)
+  await expect(sam.item(milk)).toBeVisible()
+  await sam.goOffline()
+  await alex.delete(milk)
+  await expect(alex.sync).toHaveText('Up to date.')
+
+  await sam.reconnect()
+  await sam.page.getByRole('button', { name: `Keep ${milk}` }).click()
+
+  await expect(sam.item(milk)).toBeVisible()
+  await expect(alex.item(milk)).toBeVisible()
+  await expect(sam.sync).toHaveText('Up to date.')
+  // Still there once the server has had its say.
+  await sam.page.reload()
+  await expect(sam.item(milk)).toBeVisible()
+  expect(sql(`SELECT deleted_at IS NULL FROM list_item WHERE title = '${milk}'`)).toBe('t')
+})
+
 test('editing then deleting offline deletes', async ({ browser }) => {
   const milk = unique('Milk')
   const alex = await Device.open(browser, 'alex')
