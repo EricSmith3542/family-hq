@@ -12,11 +12,11 @@ ALTER ROLE powersync WITH LOGIN REPLICATION BYPASSRLS PASSWORD :'password';
 
 GRANT USAGE ON SCHEMA public TO powersync;
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM powersync;
-GRANT SELECT ON list_item, notice TO powersync;
+GRANT SELECT ON list_item, notice, subscription, household_member TO powersync;
 
 -- Only these tables are sent to the sync service.
 SELECT 'CREATE PUBLICATION powersync' WHERE NOT EXISTS (SELECT FROM pg_publication WHERE pubname = 'powersync') \gexec
-ALTER PUBLICATION powersync SET TABLE list_item, notice;
+ALTER PUBLICATION powersync SET TABLE list_item, notice, subscription, household_member;
 
 -- The service's own working data. It can always be rebuilt from the app's data.
 SELECT 'CREATE DATABASE powersync_storage OWNER powersync' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'powersync_storage') \gexec

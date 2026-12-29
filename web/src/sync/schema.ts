@@ -27,7 +27,27 @@ const notice = new Table(
   { trackMetadata: true },
 )
 
-export const schema = new Schema({ list_item, notice })
+// The next two are never changed on the device. Changes to them need a connection.
+const subscription = new Table({
+  owner_id: column.text,
+  shared: column.integer,
+  name: column.text,
+  cost: column.text, // Kept as text, because SQLite would round it
+  currency: column.text,
+  frequency: column.text,
+  renewal_date: column.text,
+  renewal_estimated: column.integer,
+  active: column.integer,
+  last_email_at: column.text,
+  confirmed_at: column.text,
+  removed_at: column.text,
+  removed_by: column.text,
+  version: column.integer,
+})
+
+const household_member = new Table({ name: column.text })
+
+export const schema = new Schema({ list_item, notice, subscription, household_member })
 
 export type ListItem = { id: string; title: string; done: number }
 

@@ -14,3 +14,25 @@ streams:
       SELECT id, kind, item_title, other_name, created_at, item_id, item_done, item_version
       FROM notice
       WHERE member_id = auth.user_id() AND dismissed_at IS NULL
+
+  # Only to show who shared or removed something.
+  household:
+    auto_subscribe: true
+    query: SELECT id, name FROM household_member
+
+  # Found in this person's own email. Private unless they share it.
+  my_subscriptions:
+    auto_subscribe: true
+    query: >-
+      SELECT id, owner_id, shared, name, cost, currency, frequency, renewal_date, renewal_estimated,
+        active, last_email_at, confirmed_at, removed_at, removed_by, version
+      FROM subscription
+      WHERE owner_id = auth.user_id()
+
+  shared_subscriptions:
+    auto_subscribe: true
+    query: >-
+      SELECT id, owner_id, shared, name, cost, currency, frequency, renewal_date, renewal_estimated,
+        active, last_email_at, confirmed_at, removed_at, removed_by, version
+      FROM subscription
+      WHERE shared = TRUE

@@ -22,7 +22,7 @@ uses that copy's server, sync service and data.
 ## Browser tests
 
 These act as two people in Google Chrome. They use a separate copy of the app with its
-own database. In the main folder, start it, and remove it when you are done:
+own database, and a stand-in for the AI. In the main folder, start it, and remove it when you are done:
 
 ```sh
 docker compose -f compose.yaml -f compose.test.yaml up --build --wait
@@ -37,6 +37,8 @@ In between, run `npm run test:browser` in this folder.
   `src/sync/schema.ts` describes it.
 - Changes go to our server at `/api/changes`, which applies the
   [rules](../docs/decisions/0004-keep-data-someone-still-uses.md).
+- Subscriptions are the exception. They can be seen offline, but changes go straight to
+  the server and need a connection.
 - Other people's changes arrive from PowerSync, a separate service. What each person
   receives is set in `../sync/streams.yaml`.
 

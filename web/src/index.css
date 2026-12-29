@@ -119,3 +119,61 @@ aside {
   flex: 1;
   overflow-wrap: anywhere;
 }
+
+main:has(table) {
+  max-width: 56rem;
+}
+
+/* On a narrow screen, the table scrolls sideways instead of the whole page. */
+.table {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  border-bottom: 1px solid light-dark(#ddd, #444);
+  text-align: left;
+  vertical-align: top;
+}
+
+th small,
+td small {
+  display: block;
+  font-weight: normal;
+}
+
+.actions {
+  white-space: nowrap;
+}
+
+/* Hidden from view, but still read aloud. */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.email-scan p,
+.email-scan form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.email-scan p span {
+  flex: 1;
+}
+
+select {
+  font: inherit;
+  font-size: 1rem;
+}
