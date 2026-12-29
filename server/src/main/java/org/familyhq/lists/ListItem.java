@@ -28,6 +28,10 @@ class ListItem {
 	@Embedded.Empty(prefix = "done_")
 	private Stamp doneStamp;
 
+	/** Set when someone brings the item back after it was deleted. */
+	@Embedded.Nullable(prefix = "kept_")
+	private Stamp keptStamp;
+
 	private Instant deletedAt;
 
 	private UUID deletedBy;
@@ -95,10 +99,12 @@ class ListItem {
 		version++;
 	}
 
-	void restore() {
+	/** Brings the item back. This counts as using it, even if nothing else changes. */
+	void restore(Editor editor) {
 		deletedAt = null;
 		deletedBy = null;
 		version++;
+		keptStamp = editor.stamp(version);
 	}
 
 	/**
@@ -124,7 +130,8 @@ class ListItem {
 	 * changes do not count, so editing and then deleting while offline still deletes.
 	 */
 	Stamp unseenChange(Editor editor, int seenVersion) {
-		return Stream.of(titleStamp, doneStamp)
+		return Stream.of(titleStamp, doneStamp, keptStamp)
+				.filter(Objects::nonNull)
 				.filter(stamp -> stamp.version() > seenVersion)
 				.filter(stamp -> !Objects.equals(stamp.deviceId(), editor.deviceId()))
 				.max((a, b) -> Integer.compare(a.version(), b.version()))

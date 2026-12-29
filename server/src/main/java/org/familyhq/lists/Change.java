@@ -19,7 +19,7 @@ record Change(@NotNull UUID id, @NotNull Type type, @NotNull UUID targetId, @Pos
 		String title, Boolean done, FullItem fullItem) {
 
 	enum Type {
-		CREATE, EDIT, DELETE, DISMISS_NOTICE
+		CREATE, EDIT, DELETE, RESTORE, DISMISS_NOTICE
 	}
 
 	record FullItem(String title, boolean done) {

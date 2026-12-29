@@ -29,6 +29,8 @@ losing data and keeping too much, keep it and tell people what happened.
 - The order in which devices reconnect must not change the result.
 - The person who deleted the item is told that it was kept, who edited it, and can
   delete it again.
+- Everyone else sees a short list of what was deleted and by whom when their device
+  next syncs, and can keep any of it. Keeping an item counts as using it.
 - Deleting something that contains other items, such as a whole list, follows the
   same rule: if someone edited an item inside it, the list and that item are kept.
 
@@ -52,6 +54,8 @@ as the usual behaviour. Our save endpoint decides instead:
   version the device last received from the server. If someone else has changed the
   item since that version, the deletion is refused.
 - **An edit to a deleted item clears `deleted_at`** and applies the edit.
+- **Each deletion creates a message for everyone else,** with enough detail to bring
+  the item back. The messages are withdrawn if the item returns.
 - **An edit includes the device's full copy of the item,** so the server can
   recreate one that has been permanently removed. PowerSync sends only
   [changed fields](https://docs.powersync.com/handling-writes/write-path/concepts)

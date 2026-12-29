@@ -82,7 +82,7 @@ for (const first of ['deletion', 'edit']) {
 
     await expect(alex.item(`Soy ${milk}`)).toBeVisible()
     await expect(sam.item(`Soy ${milk}`)).toBeVisible()
-    const notice = alex.notice(`“Soy ${milk}” was kept, because Sam changed it`)
+    const notice = alex.notice(`“Soy ${milk}” was kept, because Sam still uses it`)
     await expect(notice).toBeVisible()
     await expect(sam.notice(milk)).toHaveCount(0)
 
@@ -108,6 +108,43 @@ test('an item nobody else changed stays deleted', async ({ browser }) => {
 
   await expect(sam.item(milk)).toBeHidden()
   expect(sql(`SELECT deleted_at IS NOT NULL FROM list_item WHERE title = '${milk}'`)).toBe('t')
+})
+
+test('someone returning online sees what was deleted and can keep it', async ({ browser }) => {
+  const [milk, eggs] = [unique('Milk'), unique('Eggs')]
+  const [alex, sam] = [await Device.open(browser, 'alex'), await Device.open(browser, 'sam')]
+  await alex.add(milk)
+  await alex.add(eggs)
+  await alex.tick(milk)
+  await expect(sam.item(milk)).toBeChecked()
+  await expect(sam.item(eggs)).toBeVisible()
+  await sam.goOffline()
+  await alex.delete(milk)
+  await alex.delete(eggs)
+  await expect(alex.sync).toHaveText('Up to date.')
+
+  await sam.reconnect()
+  const deleted = sam.page.getByRole('region', { name: 'Deleted items' })
+  await expect(deleted.getByText(`“${milk}”, deleted by Alex`)).toBeVisible()
+  await expect(deleted.getByText(`“${eggs}”, deleted by Alex`)).toBeVisible()
+  await expect(sam.item(milk)).toBeHidden()
+
+  // Choosing to keep it works offline too.
+  await sam.goOffline()
+  await deleted.getByRole('button', { name: `Keep ${milk}` }).click()
+  await expect(sam.item(milk)).toBeChecked()
+  await expect(deleted.getByText(milk)).toHaveCount(0)
+  await sam.reconnect()
+  await expect(alex.item(milk)).toBeChecked()
+  await expect(alex.notice(`“${milk}” was kept, because Sam still uses it`)).toBeVisible()
+
+  // OK accepts the rest, and they stay deleted.
+  await deleted.getByRole('button', { name: 'OK' }).click()
+  await expect(deleted.getByText(eggs)).toHaveCount(0)
+  await expect(sam.sync).toHaveText('Up to date.')
+  await sam.page.reload()
+  await expect(sam.item(milk)).toBeChecked()
+  await expect(sam.page.getByText(eggs)).toHaveCount(0)
 })
 
 test('editing then deleting offline deletes', async ({ browser }) => {

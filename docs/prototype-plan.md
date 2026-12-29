@@ -68,6 +68,7 @@ hand on phones once the app is reachable from them.
       whole item.
 - [x] Editing and then deleting an item on one offline device deletes it.
 - [x] The person who deleted a kept item is told.
+- [x] Someone coming back online sees what others deleted, and can keep it.
 - [ ] iPhone survives repeated reloads, force-quits and a week unused without
       losing unsent changes.
 

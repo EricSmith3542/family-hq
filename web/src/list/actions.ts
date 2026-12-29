@@ -1,6 +1,6 @@
 import type { AbstractPowerSyncDatabase } from '@powersync/web'
 
-type Database = Pick<AbstractPowerSyncDatabase, 'execute'>
+type Database = Pick<AbstractPowerSyncDatabase, 'execute' | 'writeTransaction'>
 
 // Each action changes this device's copy, so it works offline. PowerSync queues the
 // change and sends it when it can. `_metadata` becomes the Note in changes.ts.
@@ -44,10 +44,29 @@ export async function deleteItem(database: Database, id: string) {
   )
 }
 
-export async function dismissNotice(database: Database, id: string) {
-  await database.execute(
-    `UPDATE notice SET _deleted = TRUE, _metadata = json_object('changeId', ?, 'seenVersion', 0)
-     WHERE id = ?`,
-    [crypto.randomUUID(), id],
-  )
+const DISMISS = `UPDATE notice SET _deleted = TRUE,
+  _metadata = json_object('changeId', ?, 'seenVersion', 0) WHERE id = ?`
+
+export async function dismissNotices(database: Database, ids: string[]) {
+  await database.writeTransaction(async (tx) => {
+    for (const id of ids) await tx.execute(DISMISS, [crypto.randomUUID(), id])
+  })
+}
+
+/**
+ * Keeps an item that someone else deleted. It returns to this device's list at once,
+ * with the same id, so the server knows which item to bring back.
+ */
+export async function keepItem(database: Database, noticeId: string) {
+  await database.writeTransaction(async (tx) => {
+    await tx.execute(
+      `INSERT INTO list_item (id, title, done, version, _metadata)
+       SELECT item_id, item_title, item_done, item_version, json_object(
+         'changeId', ?, 'seenVersion', item_version, 'restore', 1,
+         'fullItem', json_object('title', item_title, 'done', item_done))
+       FROM notice WHERE id = ? AND item_id NOT IN (SELECT id FROM list_item)`,
+      [crypto.randomUUID(), noticeId],
+    )
+    await tx.execute(DISMISS, [crypto.randomUUID(), noticeId])
+  })
 }

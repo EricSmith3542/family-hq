@@ -19,6 +19,10 @@ const notice = new Table(
     item_title: column.text,
     other_name: column.text,
     created_at: column.text,
+    // Only for DELETED: what is needed to bring the item back.
+    item_id: column.text,
+    item_done: column.integer,
+    item_version: column.integer,
   },
   { trackMetadata: true },
 )
@@ -29,7 +33,7 @@ export type ListItem = { id: string; title: string; done: number }
 
 export type Notice = {
   id: string
-  kind: 'KEPT' | 'REJECTED'
+  kind: 'KEPT' | 'REJECTED' | 'DELETED'
   item_title: string
   other_name: string | null
 }

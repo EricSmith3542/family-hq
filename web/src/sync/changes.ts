@@ -6,12 +6,14 @@ export type Note = {
   seenVersion: number
   /** The whole item after an edit, in case the server no longer has it. */
   fullItem?: { title: string; done: number }
+  /** Set when an added row is really a deleted item being kept. */
+  restore?: 1
 }
 
 /** What the server's `POST /api/changes` expects. Matches Change.java. */
 export type Change = {
   id: string
-  type: 'CREATE' | 'EDIT' | 'DELETE' | 'DISMISS_NOTICE'
+  type: 'CREATE' | 'EDIT' | 'DELETE' | 'RESTORE' | 'DISMISS_NOTICE'
   targetId: string
   seenVersion: number
   title?: string
@@ -25,6 +27,7 @@ export function toChange(entry: CrudEntry): Change {
   const note: Note = JSON.parse(entry.metadata)
   const base = { id: note.changeId, targetId: entry.id, seenVersion: note.seenVersion }
   const { title, done } = entry.opData ?? {}
+  const fullItem = note.fullItem && { title: note.fullItem.title, done: note.fullItem.done === 1 }
   const fields = {
     ...(title !== undefined && { title }),
     ...(done !== undefined && { done: done === 1 }),
@@ -34,14 +37,10 @@ export function toChange(entry: CrudEntry): Change {
   if (entry.table === 'list_item') {
     switch (entry.op) {
       case 'PUT':
+        if (note.restore) return { ...base, type: 'RESTORE', fullItem }
         return { ...base, type: 'CREATE', ...fields }
       case 'PATCH':
-        return {
-          ...base,
-          type: 'EDIT',
-          ...fields,
-          fullItem: note.fullItem && { title: note.fullItem.title, done: note.fullItem.done === 1 },
-        }
+        return { ...base, type: 'EDIT', ...fields, fullItem }
       case 'DELETE':
         return { ...base, type: 'DELETE' }
     }

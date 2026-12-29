@@ -1,5 +1,6 @@
 import { PowerSyncContext } from '@powersync/react'
 import type { PowerSyncDatabase } from '@powersync/web'
+import { DeletedItems } from './list/DeletedItems.tsx'
 import { Notices } from './list/Notices.tsx'
 import { SharedList } from './list/SharedList.tsx'
 import type { Person } from './sync/people.ts'
@@ -18,6 +19,7 @@ export default function App({ database, person }: { database: PowerSyncDatabase;
         <PrototypeControls person={person} />
         <SyncStatus />
         <Notices />
+        <DeletedItems />
         <SharedList />
         <SystemStatus />
       </main>

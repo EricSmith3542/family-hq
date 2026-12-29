@@ -61,6 +61,7 @@ class ChangeService {
 			case CREATE -> create(change, editor);
 			case EDIT -> edit(change, editor);
 			case DELETE -> delete(change, editor);
+			case RESTORE -> restore(change, editor);
 			case DISMISS_NOTICE -> notices.dismiss(change.targetId(), editor.memberId());
 		}
 	}
@@ -75,20 +76,13 @@ class ChangeService {
 	private void edit(Change change, Editor editor) {
 		Optional<ListItem> found = findTarget(change, editor);
 		if (found.isEmpty()) {
-			// Permanently removed while this device was offline. The edit shows that
-			// someone still uses it, so bring it back from the device's copy.
-			template.insert(ListItem.create(change.targetId(), change.fullItem().title(), change.fullItem().done(),
-					change.seenVersion() + 1, editor));
+			recreate(change, editor);
 			return;
 		}
 
 		ListItem item = found.get();
 		if (item.isDeleted()) {
-			UUID deletedBy = item.deletedBy();
-			item.restore();
-			item.edit(change.title(), change.done(), editor);
-			template.update(item);
-			notices.itemKept(deletedBy, item.title(), editor.memberId());
+			bringBack(item, change, editor);
 			return;
 		}
 
@@ -119,6 +113,37 @@ class ChangeService {
 		}
 		item.delete(editor.memberId());
 		template.update(item);
+		notices.itemDeleted(item);
+	}
+
+	/** Someone was told that an item was deleted, and chose to keep it. */
+	private void restore(Change change, Editor editor) {
+		ListItem item = items.findById(change.targetId()).orElse(null);
+		if (item == null) {
+			recreate(change, editor);
+		}
+		else if (item.isDeleted()) {
+			bringBack(item, change, editor);
+		}
+	}
+
+	private void bringBack(ListItem item, Change change, Editor editor) {
+		UUID deletedBy = item.deletedBy();
+		item.restore(editor);
+		item.edit(change.title(), change.done(), editor);
+		template.update(item);
+		notices.itemIsBack(item.id());
+		notices.itemKept(deletedBy, item.title(), editor.memberId());
+	}
+
+	/**
+	 * The item was permanently removed while this device was offline. Someone still uses
+	 * it, so bring it back from the device's copy.
+	 */
+	private void recreate(Change change, Editor editor) {
+		template.insert(ListItem.create(change.targetId(), change.fullItem().title(), change.fullItem().done(),
+				change.seenVersion() + 1, editor));
+		notices.itemIsBack(change.targetId());
 	}
 
 	/**
@@ -146,6 +171,7 @@ class ChangeService {
 			case CREATE -> isValidTitle(change.title());
 			case EDIT -> (change.title() == null || isValidTitle(change.title())) && change.fullItem() != null
 					&& isValidTitle(change.fullItem().title());
+			case RESTORE -> change.fullItem() != null && isValidTitle(change.fullItem().title());
 			case DELETE, DISMISS_NOTICE -> true;
 		};
 	}

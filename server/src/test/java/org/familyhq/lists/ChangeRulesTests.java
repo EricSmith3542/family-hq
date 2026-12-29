@@ -228,6 +228,77 @@ class ChangeRulesTests {
 	}
 
 	@Test
+	void everyoneElseIsToldAboutADeletion() {
+		save(alex, delete(milk, 1));
+
+		assertThat(noticesFor(SAM_ID)).containsExactly("DELETED Milk Alex");
+		assertThat(noticesFor(ALEX_ID)).isEmpty();
+	}
+
+	@Test
+	void aRefusedDeletionIsNotAnnounced() {
+		save(sam, rename(milk, 1, "Soy milk"));
+		save(alex, delete(milk, 1));
+
+		assertThat(noticesFor(SAM_ID)).isEmpty();
+	}
+
+	@Test
+	void keepingADeletedItemBringsItBackAndTellsTheDeleter() {
+		save(alex, tick(milk, 1, "Milk"), delete(milk, 1));
+		save(sam, restore(milk, 3, "Milk", true));
+
+		assertThat(visibleItems()).containsExactly("Milk [done]");
+		assertThat(noticesFor(SAM_ID)).isEmpty();
+		assertThat(noticesFor(ALEX_ID)).containsExactly("KEPT Milk Sam");
+	}
+
+	@Test
+	void aLateDeletionDoesNotRemoveAnItemSomeoneChoseToKeep() {
+		save(alex, delete(milk, 1));
+		save(sam, restore(milk, 2, "Milk", false));
+		save(alexSecondDevice, delete(milk, 1));
+
+		assertThat(visibleItems()).containsExactly("Milk");
+	}
+
+	@Test
+	void aKeptItemCanBeRenamedWithoutMakingACopy() {
+		save(alex, delete(milk, 1));
+		save(sam, restore(milk, 2, "Milk", false));
+		save(alexSecondDevice, rename(milk, 1, "Oat milk"));
+
+		assertThat(visibleItems()).containsExactly("Oat milk");
+	}
+
+	@Test
+	void keepingAnItemThatIsAlreadyBackChangesNothing() {
+		save(alex, delete(milk, 1));
+		save(sam, rename(milk, 1, "Soy milk"));
+		save(sam, restore(milk, 2, "Milk", false));
+
+		assertThat(visibleItems()).containsExactly("Soy milk");
+	}
+
+	@Test
+	void editingADeletedItemWithdrawsTheMessageAboutIt() {
+		save(alex, delete(milk, 1));
+		save(sam, tick(milk, 1, "Milk"));
+
+		assertThat(noticesFor(SAM_ID)).isEmpty();
+	}
+
+	@Test
+	void aPermanentlyRemovedItemCanStillBeKept() {
+		save(alex, delete(milk, 1));
+		jdbc.sql("DELETE FROM list_item WHERE id = ?").param(milk).update();
+		save(sam, restore(milk, 2, "Milk", true));
+
+		assertThat(visibleItems()).containsExactly("Milk [done]");
+		assertThat(noticesFor(SAM_ID)).isEmpty();
+	}
+
+	@Test
 	void aChangeThatCannotBeSavedIsReportedAndDoesNotBlockOthers() {
 		save(alex, rename(milk, 1, " "), rename(milk, 1, "bad\0title"), tick(milk, 1, "Milk"));
 
@@ -286,6 +357,11 @@ class ChangeRulesTests {
 		return new Change(UUID.randomUUID(), Change.Type.DELETE, item, seenVersion, null, null, null);
 	}
 
+	private static Change restore(UUID item, int seenVersion, String title, boolean done) {
+		return new Change(UUID.randomUUID(), Change.Type.RESTORE, item, seenVersion, null, null,
+				new Change.FullItem(title, done));
+	}
+
 	/** Milk and any copies of it, leaving out deleted ones. */
 	private List<String> visibleItems() {
 		return jdbc.sql("""
@@ -304,7 +380,8 @@ class ChangeRulesTests {
 	}
 
 	private List<String> noticesFor(UUID member) {
-		return jdbc.sql("SELECT concat_ws(' ', kind, item_title, other_name) FROM notice WHERE member_id = ?")
+		return jdbc.sql("SELECT concat_ws(' ', kind, item_title, other_name) FROM notice "
+				+ "WHERE member_id = ? AND dismissed_at IS NULL")
 				.param(member).query(String.class).list();
 	}
 

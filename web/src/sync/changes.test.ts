@@ -31,6 +31,18 @@ test('an edit is sent with only what changed, plus the whole item as a backup', 
   })
 })
 
+test('keeping a deleted item is not mistaken for adding a new one', () => {
+  const metadata = JSON.stringify({ ...note, restore: 1, fullItem: { title: 'Milk', done: 1 } })
+  const opData = { title: 'Milk', done: 1, version: 3 }
+  expect(toChange(entry({ op: 'PUT', opData, metadata }))).toEqual({
+    id: 'change-1',
+    type: 'RESTORE',
+    targetId: 'item-1',
+    seenVersion: 3,
+    fullItem: { title: 'Milk', done: true },
+  })
+})
+
 test('deleting an item and dismissing a notice are told apart', () => {
   expect(toChange(entry({ op: 'DELETE' })).type).toBe('DELETE')
   expect(toChange(entry({ op: 'DELETE', table: 'notice' })).type).toBe('DISMISS_NOTICE')
