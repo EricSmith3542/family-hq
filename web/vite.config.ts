@@ -6,9 +6,8 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      // Installs new versions by itself and reloads the page. Change this to ask
-      // first once there are forms, so nobody loses what they are typing.
-      registerType: 'autoUpdate',
+      // Asks before switching to a new version, so nobody loses what they are typing.
+      registerType: 'prompt',
       injectRegister: false,
       manifest: {
         id: '/',
@@ -26,14 +25,13 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Start using a new version right away. Without these two, it waits until
-        // every window is closed.
-        skipWaiting: true,
-        clientsClaim: true,
-        // Keep the page itself for offline use. Requests to the server are never
-        // kept, so the page cannot show an old status as if it were current.
-        globPatterns: ['**/*.{html,js,css,svg,png}'],
-        navigateFallbackDenylist: [/^\/actuator/],
+        // Keep the page itself for offline use, including SQLite, the on-device
+        // database. Requests to the server are never kept here.
+        globPatterns: ['**/*.{html,js,css,svg,png}', 'assets/wa-sqlite-*.wasm'],
+        // Builds of SQLite this app does not use.
+        globIgnores: ['**/*wa-sqlite-async-*', '**/mc-wa-sqlite-*'],
+        maximumFileSizeToCacheInBytes: 3_000_000,
+        navigateFallbackDenylist: [/^\/(actuator|api|sync)\b/],
       },
     }),
   ],
@@ -42,12 +40,20 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
-    // The browser talks to one address, and Vite passes these requests on.
-    proxy: {
-      '/actuator': process.env.SERVER_URL ?? 'http://127.0.0.1:8080',
-    },
+    // The browser talks to one address, and Vite passes these requests on to the
+    // whole app running in Docker.
+    proxy: Object.fromEntries(
+      ['/actuator', '/api', '/sync', '/write-checkpoint2.json'].map((path) => [
+        path,
+        process.env.APP_URL ?? 'http://127.0.0.1:8000',
+      ]),
+    ),
   },
+  // PowerSync runs SQLite in a background worker, which Vite must not rearrange.
+  worker: { format: 'es' },
+  optimizeDeps: { exclude: ['@powersync/web'] },
   test: {
     environment: 'jsdom',
+    include: ['src/**/*.test.{ts,tsx}'],
   },
 })
