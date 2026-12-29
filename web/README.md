@@ -48,5 +48,7 @@ works only in the built app, so test it with the
 
 - The app looks for a new version when it is opened or returned to, and shows an
   Update button when one is ready.
+- `src/sw.ts` runs in the background to open the app offline and show notifications. It
+  must stay at `/sw.js`, or installed copies stop updating.
 - `public/icon.svg` is a placeholder. If you replace it, also recreate the three PNG
   files at the sizes in their names.

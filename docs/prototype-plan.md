@@ -44,6 +44,10 @@ over HTTPS from a test subdomain.
 
 Web Push sent on a schedule by the server.
 
+Built, with a simple reminder form and snooze screen. A real notification has arrived
+through Google in Chrome on a Mac. The checks below need the domain, because phones
+allow notifications only over HTTPS.
+
 - [ ] Arrives on all four devices with the app closed.
 - [ ] Still arrives on iPhone after a restart, and after a week without opening
       the app.

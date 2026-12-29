@@ -1,0 +1,124 @@
+import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import type { Api } from '../api.ts'
+import { NotificationSetting } from '../notifications/NotificationSetting.tsx'
+import type { Person } from '../sync/people.ts'
+import { DELAYS, type Reminder } from './reminder.ts'
+import { SnoozeScreen } from './SnoozeScreen.tsx'
+
+/** Prototype reminders, for testing notifications. Unlike the list, they need a connection. */
+export function Reminders({ api, person }: { api: Api; person: Person }) {
+  const [reminders, setReminders] = useState<Reminder[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [openId, setOpenId] = useOpenReminder()
+
+  const load = useCallback(
+    () =>
+      api.get<Reminder[]>('/api/reminders').then(
+        (latest) => {
+          setReminders(latest)
+          setFailed(false)
+        },
+        () => setFailed(true),
+      ),
+    [api],
+  )
+
+  useEffect(() => {
+    void load()
+    const whenVisible = () => {
+      if (document.visibilityState === 'visible') void load()
+    }
+    document.addEventListener('visibilitychange', whenVisible)
+    return () => document.removeEventListener('visibilitychange', whenVisible)
+  }, [load])
+
+  function close() {
+    setOpenId(null)
+    void load()
+  }
+
+  return (
+    <section aria-labelledby="reminders-heading">
+      {openId && <SnoozeScreen key={openId} api={api} id={openId} onClose={close} />}
+      <h2 id="reminders-heading">Reminders</h2>
+      <NotificationSetting api={api} person={person} />
+      <AddReminder api={api} onAdded={load} />
+      {failed && <p role="alert">Reminders need a connection to the server.</p>}
+      <ul className="items">
+        {reminders?.map((reminder) => (
+          <li key={reminder.id}>
+            <label>
+              {reminder.title}, {new Date(reminder.dueAt).toLocaleString()}
+            </label>
+            <button type="button" aria-label={`Open ${reminder.title}`} onClick={() => setOpenId(reminder.id)}>
+              Open
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** The reminder whose notification was tapped, from the address or a message. */
+function useOpenReminder() {
+  const [id, setId] = useState(() => new URLSearchParams(window.location.search).get('reminder'))
+
+  useEffect(() => {
+    // Sent by sw.ts when the app was already open.
+    const receive = (event: MessageEvent) => {
+      if (event.data?.type === 'OPEN_REMINDER') setId(event.data.id)
+    }
+    navigator.serviceWorker?.addEventListener('message', receive)
+    return () => navigator.serviceWorker?.removeEventListener('message', receive)
+  }, [])
+
+  function change(next: string | null) {
+    setId(next)
+    // Otherwise reloading the page would open a finished reminder again.
+    const url = new URL(window.location.href)
+    url.searchParams.delete('reminder')
+    window.history.replaceState(null, '', url)
+  }
+  return [id, change] as const
+}
+
+function AddReminder({ api, onAdded }: { api: Api; onAdded: () => void }) {
+  const [title, setTitle] = useState('')
+  const [minutes, setMinutes] = useState(DELAYS[0].minutes)
+  const [failed, setFailed] = useState(false)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!title.trim()) return
+    try {
+      await api.post('/api/reminders', { id: crypto.randomUUID(), title: title.trim(), inMinutes: minutes })
+      setTitle('')
+      setFailed(false)
+      onAdded()
+    } catch {
+      setFailed(true) // The text stays, so it can be sent again.
+    }
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <input
+        aria-label="New reminder"
+        placeholder="New reminder"
+        maxLength={200}
+        value={title}
+        onChange={(event) => setTitle(event.target.value)}
+      />
+      <select aria-label="Remind me in" value={minutes} onChange={(event) => setMinutes(Number(event.target.value))}>
+        {DELAYS.map((delay) => (
+          <option key={delay.minutes} value={delay.minutes}>
+            {delay.label}
+          </option>
+        ))}
+      </select>
+      <button type="submit">Remind me</button>
+      {failed && <p role="alert">Not saved. Try again.</p>}
+    </form>
+  )
+}

@@ -96,6 +96,21 @@ The "3-day escalating" preset has six (3 days, 1 day, 5 hours, 3 hours, 1 hour,
 Google describes alerts as belonging to the signed-in user, so each person must
 connect their own account to get them.
 
+#### How Web Push works here
+
+- The server encrypts each notification for one device. Google, Apple, Mozilla or
+  Microsoft deliver it, but see only its size, its timing and our server's internet
+  address.
+- We wrote the encryption with Java's own cryptography instead of using the
+  [usual Java library](https://github.com/web-push-libs/webpush-java), which is built
+  for Java 8 and brings several older dependencies. It is tested against the example
+  in [the standard](https://www.rfc-editor.org/rfc/rfc8291).
+- The server sends only to known push services, never to an address a browser makes up.
+- Unsent notifications wait in the database and are retried for a day, so restarting
+  the server does not lose them.
+- The app's notification key is kept in the database. Restoring a database without it
+  means turning notifications on again on every device.
+
 #### Private titles
 
 Each reminder has a real title and an optional **outside title**, used in Google

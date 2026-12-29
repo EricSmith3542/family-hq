@@ -9,6 +9,11 @@ export default defineConfig({
       // Asks before switching to a new version, so nobody loses what they are typing.
       registerType: 'prompt',
       injectRegister: false,
+      // Our own service worker, because it also shows notifications.
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      // Never rename this. Installed copies look for updates at /sw.js.
+      filename: 'sw.ts',
       manifest: {
         id: '/',
         name: 'Family HQ',
@@ -24,14 +29,13 @@ export default defineConfig({
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: {
+      injectManifest: {
         // Keep the page itself for offline use, including SQLite, the on-device
-        // database. Requests to the server are never kept here.
+        // database.
         globPatterns: ['**/*.{html,js,css,svg,png}', 'assets/wa-sqlite-*.wasm'],
         // Builds of SQLite this app does not use.
         globIgnores: ['**/*wa-sqlite-async-*', '**/mc-wa-sqlite-*'],
         maximumFileSizeToCacheInBytes: 3_000_000,
-        navigateFallbackDenylist: [/^\/(actuator|api|sync)\b/],
       },
     }),
   ],

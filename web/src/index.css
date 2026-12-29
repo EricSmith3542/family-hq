@@ -119,3 +119,23 @@ aside {
   flex: 1;
   overflow-wrap: anywhere;
 }
+
+.setting,
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.setting span {
+  flex: 1;
+}
+
+dialog {
+  width: min(22rem, 90vw);
+}
+
+.choices {
+  margin-bottom: 1rem;
+}
