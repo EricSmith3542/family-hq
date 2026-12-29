@@ -25,6 +25,9 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 	implementation 'org.flywaydb:flyway-database-postgresql'
+	implementation 'com.anthropic:anthropic-java:3.27.0'
+	// Turns HTML emails into plain text.
+	implementation 'org.jsoup:jsoup:1.24.1'
 	runtimeOnly 'org.postgresql:postgresql'
 
 	// Starts compose.yaml during bootRun. Not included in the packaged app.
