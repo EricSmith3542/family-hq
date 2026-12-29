@@ -23,3 +23,9 @@ management:
         # Lets the web page tell a database problem from a server problem.
         database:
           include: db
+
+family-hq:
+  # Lets anyone who can open the app act as a made-up person, with no password.
+  # Off unless a deployment asks for it. Real sign-in replaces it in step 4 of the
+  # prototype.
+  made-up-people: false

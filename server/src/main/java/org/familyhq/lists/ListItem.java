@@ -1,18 +1,162 @@
 package org.familyhq.lists;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.springframework.data.annotation.Id;
-import org.springframework.data.annotation.Version;
+import org.springframework.data.relational.core.mapping.Embedded;
 
-/**
- * One entry on a household list. A null version means it has not been saved yet.
- */
-record ListItem(@Id UUID id, String title, boolean done, Instant deletedAt, @Version Integer version) {
+/** One entry on a household list. */
+class ListItem {
 
-	static ListItem create(UUID id, String title) {
-		return new ListItem(id, title, false, null, null);
+	static final int MAX_TITLE_LENGTH = 500;
+
+	@Id
+	private final UUID id;
+
+	private String title;
+
+	private boolean done;
+
+	private int version;
+
+	@Embedded.Empty(prefix = "title_")
+	private Stamp titleStamp;
+
+	@Embedded.Empty(prefix = "done_")
+	private Stamp doneStamp;
+
+	private Instant deletedAt;
+
+	private UUID deletedBy;
+
+	private UUID copyOf;
+
+	private UUID copiedBy;
+
+	private Integer copiedFromVersion;
+
+	ListItem(UUID id, String title, boolean done, int version, Stamp titleStamp, Stamp doneStamp) {
+		this.id = id;
+		this.title = title;
+		this.done = done;
+		this.version = version;
+		this.titleStamp = titleStamp;
+		this.doneStamp = doneStamp;
+	}
+
+	static ListItem create(UUID id, String title, boolean done, int version, Editor editor) {
+		Stamp stamp = editor.stamp(version);
+		return new ListItem(id, title, done, version, stamp, stamp);
+	}
+
+	/** A separate item holding one person's version, when two people's edits clash. */
+	ListItem copyFor(Editor editor, int seenVersion) {
+		ListItem copy = create(UUID.randomUUID(), title, done, 1, editor);
+		copy.copyOf = id;
+		copy.copiedBy = editor.memberId();
+		copy.copiedFromVersion = seenVersion;
+		return copy;
+	}
+
+	/** Applies the given fields. Null means "not changed". */
+	void edit(String newTitle, Boolean newDone, Editor editor) {
+		boolean titleChanges = newTitle != null && !newTitle.equals(title);
+		boolean doneChanges = newDone != null && newDone != done;
+		if (!titleChanges && !doneChanges) {
+			return;
+		}
+		version++;
+		if (titleChanges) {
+			title = newTitle;
+			titleStamp = editor.stamp(version);
+		}
+		if (doneChanges) {
+			done = newDone;
+			doneStamp = editor.stamp(version);
+		}
+	}
+
+	/** Adds a name to the title. Not a change by a person, so the stamp stays as it is. */
+	void labelWith(String name) {
+		String label = " (" + name + ")";
+		if (title.endsWith(label)) {
+			return;
+		}
+		title = title.substring(0, Math.min(title.length(), MAX_TITLE_LENGTH - label.length())) + label;
+		version++;
+	}
+
+	void delete(UUID memberId) {
+		deletedAt = Instant.now();
+		deletedBy = memberId;
+		version++;
+	}
+
+	void restore() {
+		deletedAt = null;
+		deletedBy = null;
+		version++;
+	}
+
+	/**
+	 * The other person whose change to one of these fields the editor had not seen, or
+	 * null if there is none or both chose the same value.
+	 */
+	UUID clashingMember(String newTitle, Boolean newDone, Editor editor, int seenVersion) {
+		if (newTitle != null && !newTitle.equals(title) && changedByAnotherMember(titleStamp, editor, seenVersion)) {
+			return titleStamp.memberId();
+		}
+		if (newDone != null && newDone != done && changedByAnotherMember(doneStamp, editor, seenVersion)) {
+			return doneStamp.memberId();
+		}
+		return null;
+	}
+
+	private static boolean changedByAnotherMember(Stamp stamp, Editor editor, int seenVersion) {
+		return stamp.version() > seenVersion && !stamp.memberId().equals(editor.memberId());
+	}
+
+	/**
+	 * The latest change the editor's device had not seen, or null. A device's own
+	 * changes do not count, so editing and then deleting while offline still deletes.
+	 */
+	Stamp unseenChange(Editor editor, int seenVersion) {
+		return Stream.of(titleStamp, doneStamp)
+				.filter(stamp -> stamp.version() > seenVersion)
+				.filter(stamp -> !Objects.equals(stamp.deviceId(), editor.deviceId()))
+				.max((a, b) -> Integer.compare(a.version(), b.version()))
+				.orElse(null);
+	}
+
+	boolean isDeleted() {
+		return deletedAt != null;
+	}
+
+	UUID id() {
+		return id;
+	}
+
+	String title() {
+		return title;
+	}
+
+	boolean done() {
+		return done;
+	}
+
+	int version() {
+		return version;
+	}
+
+	UUID deletedBy() {
+		return deletedBy;
+	}
+
+	UUID copyOf() {
+		return copyOf;
 	}
 
 }
