@@ -19,15 +19,14 @@ steps 5 and 7.
 
 Riskiest first. Stop and revisit the decision if a step fails.
 
-The work has two stages, so it can begin before remote access is set up:
+**Order of work.** Steps 1 and 3 begin on one computer, where two browsers stand in
+for two people's devices. Tailscale, chosen in
+[0002](decisions/0002-remote-access.md), comes next, because it gives the server one
+address on any network. The domain follows. Checks that need a phone wait until
+then.
 
-- **Stage A, home network only:** steps 1 to 7, except the items marked *(remote)*.
-  The domain points to the server's address on the home network.
-- **Stage B, remote:** step 8, then the items marked *(remote)*. This uses
-  Tailscale, as chosen in [0002](decisions/0002-remote-access.md).
-
-Stage A must use a trusted network. On shared Wi-Fi, other people may be able to
-reach the server, so keep to made-up data and connect no real accounts there.
+The app accepts connections only from its own computer, and later only through
+Tailscale. It never relies on the local Wi-Fi being private.
 
 ### 1. Reachable app
 
@@ -37,10 +36,9 @@ over HTTPS from a test subdomain.
 - [ ] Installs and opens on all four devices.
 - [ ] The certificate is issued and renewed with no public ports open.
 - [ ] The name resolves on every device. Record any that need a DNS change.
-- [ ] *(remote)* Works over mobile data.
-- [ ] *(remote)* Is not reachable from a device outside the private network.
-- [ ] *(remote)* The web address is the same as in Stage A, with nothing
-      reinstalled.
+- [ ] Works over mobile data.
+- [ ] Is not reachable from a device outside the private network, including one on
+      the same Wi-Fi.
 
 ### 2. Notifications
 
@@ -54,20 +52,23 @@ Web Push sent on a schedule by the server.
 
 ### 3. Offline sync
 
-Add PowerSync and the Spring save endpoint.
+Add PowerSync and the Spring save endpoint. The ticked checks passed with two Chrome
+browsers on one computer, and are repeated by `npm run test:browser`. Repeat them by
+hand on phones once the app is reachable from them.
 
-- [ ] The app opens and shows its data in airplane mode.
-- [ ] Offline edits on two devices both arrive after reconnecting.
-- [ ] Two people changing the same field get two items, each with its editor's name
+- [x] The app opens and shows its data in airplane mode.
+- [x] Offline edits on two devices both arrive after reconnecting.
+- [x] Two people changing the same field get two items, each with its editor's name
       in the title. Retrying the upload does not add a third.
-- [ ] Two people changing different fields get one item with both changes.
-- [ ] An item nobody else edited stays deleted after an offline device reconnects.
-- [ ] An item deleted on one device and edited on another is kept with the edit,
+- [x] Two people changing different fields get one item with both changes.
+- [x] An item nobody else edited stays deleted after an offline device reconnects.
+- [x] An item deleted on one device and edited on another is kept with the edit,
       whichever device reconnects first.
-- [ ] An edit from a device that was offline during permanent removal recreates the
+- [x] An edit from a device that was offline during permanent removal recreates the
       whole item.
-- [ ] Editing and then deleting an item on one offline device deletes it.
-- [ ] The person who deleted a kept item is told.
+- [x] Editing and then deleting an item on one offline device deletes it.
+- [x] The person who deleted a kept item is told.
+- [x] Someone coming back online sees what others deleted, and can keep it.
 - [ ] iPhone survives repeated reloads, force-quits and a week unused without
       losing unsent changes.
 
@@ -102,7 +103,7 @@ One Google Cloud project in Personal mode.
 - [ ] Devices refuse to sync with an outdated server that is started by mistake.
 - [ ] A failed handover leaves the original server working.
 - [ ] Restore an encrypted backup with the original machine switched off.
-- [ ] *(remote)* Run the server from a different network with no router changes.
+- [ ] Run the server from a different network with no router changes.
 
 ### 7. AI connection
 
@@ -113,7 +114,7 @@ One Google Cloud project in Personal mode.
 - [ ] A reached limit or expired sign-in gives a clear message.
 - [ ] Switching to an API key needs only a settings change.
 
-### 8. Tailscale *(remote)*
+### 8. Tailscale
 
 - [ ] All four devices join, and a removed device loses access.
 - [ ] Devices can reach only the app's HTTPS port on the server computers.
@@ -138,8 +139,8 @@ Record the results in each decision, then mark it Accepted or replace it.
 
 ## After the prototype
 
-1. **Foundation:** accounts, sharing, restoring and clearing deleted items, backups,
-   tests, CI and secret scanning.
+1. **Foundation:** accounts, sharing, restoring and clearing deleted items (and old
+   notices and change IDs), backups, tests, CI and secret scanning.
 2. **Subscription management,** including the basic payment and cancellation
    reminders it needs.
 3. **Reminders and calendar,** including escalating presets.

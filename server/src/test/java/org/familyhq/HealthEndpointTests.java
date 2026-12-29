@@ -38,6 +38,12 @@ class HealthEndpointTests {
 	@Test
 	void otherManagementEndpointsAreNotExposed() {
 		client.get().uri("/actuator/env").exchange()
+				.expectStatus().isUnauthorized();
+	}
+
+	@Test
+	void madeUpPeopleAreOffUnlessAskedFor() {
+		client.post().uri("/api/made-up-people/token?name=Alex").exchange()
 				.expectStatus().isNotFound();
 	}
 

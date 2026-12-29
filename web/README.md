@@ -16,8 +16,29 @@ npm run lint    # check for common mistakes
 npm run build   # check types and build into dist/
 ```
 
-Start the [server](../server/README.md) as well, or the page will report that it is
-not working.
+`npm run dev` needs the [whole app](../README.md#run-the-whole-app) running as well. It
+uses that copy's server, sync service and data.
+
+## Browser tests
+
+These act as two people in Google Chrome. They use a separate copy of the app with its
+own database. In the main folder, start it, and remove it when you are done:
+
+```sh
+docker compose -f compose.yaml -f compose.test.yaml up --build --wait
+docker compose -p family-hq-test down -v
+```
+
+In between, run `npm run test:browser` in this folder.
+
+## How data reaches the page
+
+- The page reads and changes only a database on this device, so it works offline.
+  `src/sync/schema.ts` describes it.
+- Changes go to our server at `/api/changes`, which applies the
+  [rules](../docs/decisions/0004-keep-data-someone-still-uses.md).
+- Other people's changes arrive from PowerSync, a separate service. What each person
+  receives is set in `../sync/streams.yaml`.
 
 ## Installing and offline use
 
@@ -25,6 +46,7 @@ The app can be installed, and opens without a connection after the first visit. 
 works only in the built app, so test it with the
 [whole app](../README.md#run-the-whole-app) rather than `npm run dev`.
 
-- New versions install themselves when the app is opened or returned to.
+- The app looks for a new version when it is opened or returned to, and shows an
+  Update button when one is ready.
 - `public/icon.svg` is a placeholder. If you replace it, also recreate the three PNG
   files at the sizes in their names.

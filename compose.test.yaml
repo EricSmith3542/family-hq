@@ -1,0 +1,8 @@
+# A separate copy of the app for the browser tests, on port 8001 with its own
+# database. See web/README.md.
+name: family-hq-test
+
+services:
+  web:
+    ports: !override
+      - "127.0.0.1:8001:8000"
