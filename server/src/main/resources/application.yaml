@@ -29,3 +29,12 @@ family-hq:
   # Off unless a deployment asks for it. Real sign-in replaces it in step 4 of the
   # prototype.
   made-up-people: false
+
+  push:
+    # Google, Apple and others require a way to contact the sender. This one is a
+    # placeholder, so that they do not learn who runs this server.
+    contact: mailto:webpush@example.com
+    check-every: 2s
+
+  reminders:
+    check-every: 5s
