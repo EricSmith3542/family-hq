@@ -51,7 +51,7 @@ class ReminderTests {
 
 	@Test
 	void sendsAReminderOnceWhenItIsDue() {
-		add("Alex", 1).expectStatus().isNoContent();
+		add("Alex", 60).expectStatus().isNoContent();
 		reminders.sendDue();
 		assertThat(queued()).isEmpty();
 
@@ -62,8 +62,24 @@ class ReminderTests {
 	}
 
 	@Test
+	void isDueAfterTheChosenNumberOfSeconds() {
+		add("Alex", 5405).expectStatus().isNoContent();
+
+		assertThat(jdbc.sql("SELECT extract(epoch FROM due_at - now()) FROM reminder").query(Double.class).single())
+				.isBetween(5375.0, 5406.0);
+	}
+
+	@Test
+	void refusesATimeThatIsMissingOrOutOfRange() {
+		add("Alex", 0).expectStatus().isBadRequest();
+		add("Alex", 367 * 24 * 60 * 60).expectStatus().isBadRequest();
+		post("Alex", "/api/reminders", Map.of("id", bins, "title", "Bins")).expectStatus().isBadRequest();
+	}
+
+	@Test
 	void sendsASnoozedReminderAgain() {
-		add("Alex", 0);
+		add("Alex", 60);
+		makeDue();
 		reminders.sendDue();
 		post("Alex", "/api/reminders/" + bins + "/snooze", Map.of("minutes", 10)).expectStatus().isNoContent();
 		reminders.sendDue();
@@ -76,7 +92,8 @@ class ReminderTests {
 
 	@Test
 	void doesNotSendAReminderThatIsDone() {
-		add("Alex", 0);
+		add("Alex", 60);
+		makeDue();
 		post("Alex", "/api/reminders/" + bins + "/done", Map.of()).expectStatus().isNoContent();
 		reminders.sendDue();
 
@@ -121,8 +138,8 @@ class ReminderTests {
 		assertThat(devices()).isZero();
 	}
 
-	private RestTestClient.ResponseSpec add(String person, int inMinutes) {
-		return post(person, "/api/reminders", Map.of("id", bins, "title", "Bins", "inMinutes", inMinutes));
+	private RestTestClient.ResponseSpec add(String person, int inSeconds) {
+		return post(person, "/api/reminders", Map.of("id", bins, "title", "Bins", "inSeconds", inSeconds));
 	}
 
 	private RestTestClient.ResponseSpec turnOn(String person, String endpoint) {

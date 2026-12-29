@@ -1,4 +1,4 @@
-import { type BrowserContext, expect, type Page, test } from '@playwright/test'
+import { type BrowserContext, expect, type Page, test, type Worker } from '@playwright/test'
 import { Device, sql, unique } from './device.ts'
 
 // Everything except the trip through Google, Apple or Mozilla. That needs a real device.
@@ -38,6 +38,24 @@ async function serviceWorkerOf(context: BrowserContext) {
   return context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
 }
 
+type Recorded = { shown: { title: string; data: string }[] }
+
+/**
+ * Notes each notification once Chrome has accepted it. Asking Chrome what is on screen
+ * is not reliable on a Mac: it often answers "nothing" for one it has just accepted.
+ */
+async function recordShown(worker: Worker) {
+  await worker.evaluate(() => {
+    const scope = globalThis as unknown as Recorded & { registration: ServiceWorkerRegistration }
+    const show = scope.registration.showNotification.bind(scope.registration)
+    scope.shown = []
+    scope.registration.showNotification = async (title, options) => {
+      await show(title, options)
+      scope.shown.push({ title, data: options?.data })
+    }
+  })
+}
+
 /** Hands the message to the browser, as a push service would. */
 async function deliver(page: Page, content: string) {
   const session = await page.context().newCDPSession(page)
@@ -66,32 +84,38 @@ test('a due reminder is shown, and tapping it opens the snooze screen', async ({
 
   await page.getByLabel('New reminder').fill(title)
   await page.getByRole('button', { name: 'Remind me' }).click()
+  await expect(page.getByText('Enter how long until the reminder.')).toBeVisible()
+  await page.getByLabel('Hours').fill('1')
+  await page.getByLabel('Minutes').fill('30')
+  await page.getByLabel('Seconds').fill('5')
+  await page.getByRole('button', { name: 'Remind me' }).click()
   await expect(page.getByRole('button', { name: `Open ${title}` })).toBeVisible()
+  await expect(page.getByLabel('Hours')).toHaveValue('')
+  const secondsLeft = sql(`SELECT extract(epoch FROM due_at - now()) FROM reminder WHERE title = '${title}'`)
+  expect(Number(secondsLeft)).toBeGreaterThan(5375)
+  expect(Number(secondsLeft)).toBeLessThanOrEqual(5405)
   sql(`UPDATE reminder SET due_at = now() WHERE title = '${title}'`)
 
   const waiting = `SELECT content FROM push_message m JOIN push_subscription s ON s.id = m.subscription_id
     WHERE endpoint = '${address}' AND content LIKE '%${title}%'`
   await expect.poll(() => sql(waiting), { timeout: 15_000 }).not.toBe('')
+  await recordShown(worker)
   await deliver(page, sql(waiting))
-
   const shown = () =>
-    worker.evaluate(async () => {
-      const scope = globalThis as unknown as { registration: ServiceWorkerRegistration }
-      return (await scope.registration.getNotifications()).map(({ title }) => title)
-    })
+    worker.evaluate(() => (globalThis as unknown as Recorded).shown.map((one) => one.title))
   await expect.poll(shown).toEqual([title])
 
   // Playwright cannot tap a real notification, so tell the service worker it happened.
-  await worker.evaluate(async () => {
-    const scope = globalThis as unknown as { registration: ServiceWorkerRegistration }
-    const [notification] = await scope.registration.getNotifications()
-    const { NotificationEvent: Click, WindowClient } = globalThis as unknown as {
-      NotificationEvent: new (type: string, options: object) => Event
+  await worker.evaluate(() => {
+    const scope = globalThis as unknown as Recorded & {
+      ExtendableEvent: new (type: string) => Event
       WindowClient: { prototype: { focus: () => Promise<void> } }
     }
     // Only a real tap may bring a window to the front.
-    WindowClient.prototype.focus = async () => {}
-    globalThis.dispatchEvent(new Click('notificationclick', { notification }))
+    scope.WindowClient.prototype.focus = async () => {}
+    const tap = new scope.ExtendableEvent('notificationclick')
+    Object.assign(tap, { notification: { data: scope.shown[0].data, close: () => {} } })
+    globalThis.dispatchEvent(tap)
   })
   const screen = page.getByRole('dialog', { name: 'Reminder' })
   await expect(screen.getByRole('heading', { name: title })).toBeVisible()
@@ -110,6 +134,7 @@ test('opening the app from a notification can finish a reminder', async ({ brows
   const title = unique('Bins')
   const alex = await Device.open(browser, 'alex')
   await alex.page.getByLabel('New reminder').fill(title)
+  await alex.page.getByLabel('Minutes').fill('1')
   await alex.page.getByRole('button', { name: 'Remind me' }).click()
   await expect(alex.page.getByRole('button', { name: `Open ${title}` })).toBeVisible()
   const id = sql(`SELECT id FROM reminder WHERE title = '${title}'`)

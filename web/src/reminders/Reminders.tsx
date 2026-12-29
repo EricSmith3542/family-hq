@@ -2,7 +2,7 @@ import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import type { Api } from '../api.ts'
 import { NotificationSetting } from '../notifications/NotificationSetting.tsx'
 import type { Person } from '../sync/people.ts'
-import { DELAYS, type Reminder } from './reminder.ts'
+import { NO_DELAY, secondsIn, type Reminder, UNITS } from './reminder.ts'
 import { SnoozeScreen } from './SnoozeScreen.tsx'
 
 /** Prototype reminders, for testing notifications. Unlike the list, they need a connection. */
@@ -85,24 +85,30 @@ function useOpenReminder() {
 
 function AddReminder({ api, onAdded }: { api: Api; onAdded: () => void }) {
   const [title, setTitle] = useState('')
-  const [minutes, setMinutes] = useState(DELAYS[0].minutes)
-  const [failed, setFailed] = useState(false)
+  const [delay, setDelay] = useState(NO_DELAY)
+  const [problem, setProblem] = useState('')
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!title.trim()) return
+    const inSeconds = secondsIn(delay)
+    if (inSeconds === 0) {
+      setProblem('Enter how long until the reminder.')
+      return
+    }
     try {
-      await api.post('/api/reminders', { id: crypto.randomUUID(), title: title.trim(), inMinutes: minutes })
+      await api.post('/api/reminders', { id: crypto.randomUUID(), title: title.trim(), inSeconds })
       setTitle('')
-      setFailed(false)
+      setDelay(NO_DELAY)
+      setProblem('')
       onAdded()
     } catch {
-      setFailed(true) // The text stays, so it can be sent again.
+      setProblem('Not saved. Try again.') // The text stays, so it can be sent again.
     }
   }
 
   return (
-    <form onSubmit={submit}>
+    <form className="add-reminder" onSubmit={submit}>
       <input
         aria-label="New reminder"
         placeholder="New reminder"
@@ -110,15 +116,25 @@ function AddReminder({ api, onAdded }: { api: Api; onAdded: () => void }) {
         value={title}
         onChange={(event) => setTitle(event.target.value)}
       />
-      <select aria-label="Remind me in" value={minutes} onChange={(event) => setMinutes(Number(event.target.value))}>
-        {DELAYS.map((delay) => (
-          <option key={delay.minutes} value={delay.minutes}>
-            {delay.label}
-          </option>
+      <fieldset>
+        <legend>Remind me in</legend>
+        {UNITS.map(({ unit, label, max }) => (
+          <label key={unit}>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={max}
+              placeholder="0"
+              value={delay[unit]}
+              onChange={(event) => setDelay({ ...delay, [unit]: event.target.value })}
+            />
+            {label}
+          </label>
         ))}
-      </select>
+      </fieldset>
       <button type="submit">Remind me</button>
-      {failed && <p role="alert">Not saved. Try again.</p>}
+      {problem && <p role="alert">{problem}</p>}
     </form>
   )
 }

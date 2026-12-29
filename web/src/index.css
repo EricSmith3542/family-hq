@@ -120,6 +120,33 @@ aside {
   overflow-wrap: anywhere;
 }
 
+.add-reminder {
+  flex-wrap: wrap;
+}
+
+.add-reminder > input,
+.add-reminder fieldset {
+  flex: 1 0 100%;
+  box-sizing: border-box;
+}
+
+.add-reminder fieldset {
+  display: flex;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.add-reminder label {
+  flex: 1;
+  min-width: 0;
+}
+
+.add-reminder label input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
 .setting,
 .choices {
   display: flex;

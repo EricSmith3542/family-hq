@@ -37,9 +37,9 @@ class ReminderController {
 		this.reminders = reminders;
 	}
 
-	/** Minutes from now, so a device with a wrong clock still gets it at the right time. */
+	/** Seconds from now, so a device with a wrong clock still gets it at the right time. */
 	record NewReminder(@NotNull UUID id, @NotBlank @Size(max = 200) @Pattern(regexp = "[^\\x00]*") String title,
-			@Min(0) @Max(MINUTES_IN_A_YEAR) int inMinutes) {
+			@Min(1) @Max(MINUTES_IN_A_YEAR * 60) int inSeconds) {
 	}
 
 	record Snooze(@Min(1) @Max(MINUTES_IN_A_YEAR) int minutes) {
@@ -53,7 +53,7 @@ class ReminderController {
 	@PostMapping
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void add(@Valid @RequestBody NewReminder request, @AuthenticationPrincipal Jwt token) {
-		Instant dueAt = Instant.now().plus(Duration.ofMinutes(request.inMinutes()));
+		Instant dueAt = Instant.now().plus(Duration.ofSeconds(request.inSeconds()));
 		reminders.add(memberId(token), new Reminder(request.id(), request.title().strip(), dueAt));
 	}
 
