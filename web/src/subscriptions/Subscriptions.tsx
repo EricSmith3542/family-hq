@@ -27,8 +27,19 @@ export function Subscriptions({ api, person }: { api: Api; person: Person }) {
      ORDER BY s.name COLLATE NOCASE, s.id`,
   )
   const [failed, setFailed] = useState(false)
+  // The version each subscription had when this person last changed it.
+  const [changed, setChanged] = useState<Record<string, number>>({})
+
+  /**
+   * True until this device receives the result of the last change. Until then, another one
+   * would be refused, because it would be based on an old version.
+   */
+  function isWaiting({ id, version }: Subscription) {
+    return changed[id] === version
+  }
 
   async function act(subscription: Subscription, action: Action, details = {}) {
+    setChanged((before) => ({ ...before, [subscription.id]: subscription.version }))
     try {
       await api.post(`/api/subscriptions/${subscription.id}/${action}`, {
         version: subscription.version,
@@ -36,6 +47,7 @@ export function Subscriptions({ api, person }: { api: Api; person: Person }) {
       })
       setFailed(false)
     } catch {
+      setChanged((before) => ({ ...before, [subscription.id]: -1 })) // Matches no version.
       setFailed(true)
     }
   }
@@ -99,6 +111,7 @@ export function Subscriptions({ api, person }: { api: Api; person: Person }) {
                         <button
                           type="button"
                           aria-label={`${subscription.name} looks right`}
+                          disabled={isWaiting(subscription)}
                           onClick={() => act(subscription, 'confirm')}
                         >
                           Looks right
@@ -108,6 +121,7 @@ export function Subscriptions({ api, person }: { api: Api; person: Person }) {
                         <button
                           type="button"
                           aria-label={`${subscription.shared ? 'Stop sharing' : 'Share'} ${subscription.name}`}
+                          disabled={isWaiting(subscription)}
                           onClick={() => act(subscription, 'share', { shared: !subscription.shared })}
                         >
                           {subscription.shared ? 'Stop sharing' : 'Share'}
@@ -116,6 +130,7 @@ export function Subscriptions({ api, person }: { api: Api; person: Person }) {
                       <button
                         type="button"
                         aria-label={`Remove ${subscription.name}`}
+                        disabled={isWaiting(subscription)}
                         onClick={() => act(subscription, 'remove')}
                       >
                         Remove
@@ -152,6 +167,7 @@ export function Subscriptions({ api, person }: { api: Api; person: Person }) {
                 <button
                   type="button"
                   aria-label={`Restore ${subscription.name}`}
+                  disabled={isWaiting(subscription)}
                   onClick={() => act(subscription, 'restore')}
                 >
                   Restore

@@ -83,8 +83,14 @@ test('one that was removed says by whom, and can be restored', async ({ browser 
   const alex = await openAndScan(browser)
   const sam = await Device.open(browser, 'sam')
   await alex.page.getByRole('button', { name: 'Share Streamly' }).click()
+  await expect(row(sam, 'Streamly')).toBeVisible()
+
+  // Sam's second change has to wait until the first has arrived back.
+  await sam.goOffline()
   await sam.page.getByRole('button', { name: 'Streamly looks right' }).click()
   await expect(row(alex, 'Streamly')).not.toContainText('Not checked yet')
+  await expect(sam.page.getByRole('button', { name: 'Remove Streamly' })).toBeDisabled()
+  await sam.reconnect()
 
   await sam.page.getByRole('button', { name: 'Remove Streamly' }).click()
   await expect(row(alex, 'Streamly')).toHaveCount(0)
