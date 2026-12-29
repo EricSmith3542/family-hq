@@ -33,7 +33,7 @@ Tailscale. It never relies on the local Wi-Fi being private.
 Spring Boot, PostgreSQL, Caddy and a minimal React app in Docker Compose, served
 over HTTPS from a test subdomain.
 
-- [ ] Installs and opens on all four devices.
+- [x] Installs and opens on all four devices.
 - [ ] The certificate is issued and renewed with no public ports open.
 - [ ] The name resolves on every device. Record any that need a DNS change.
 - [ ] Works over mobile data.
@@ -44,11 +44,10 @@ over HTTPS from a test subdomain.
 
 Web Push sent on a schedule by the server.
 
-Built, with a simple reminder form and snooze screen. A real notification has arrived
-through Google in Chrome on a Mac. The checks below need the domain, because phones
-allow notifications only over HTTPS.
+Built, with a simple reminder form and snooze screen. One reminder reached a Mac, a
+Windows PC, an iPhone and an Android phone.
 
-- [ ] Arrives on all four devices with the app closed.
+- [x] Arrives on all four devices with the app closed.
 - [ ] Still arrives on iPhone after a restart, and after a week without opening
       the app.
 - [ ] Tapping it opens the snooze screen, and snoozing works.
