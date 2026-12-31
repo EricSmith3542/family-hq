@@ -75,7 +75,7 @@ async function deliver(page: Page, content: string) {
 test('a due reminder is shown, and tapping it opens the snooze screen', async ({ browser }) => {
   const title = unique('Bins')
   const address = `https://fcm.googleapis.com/fcm/send/${unique('test').replace(' ', '-')}`
-  const alex = await Device.open(browser, 'alex', (context) => fakePushAddress(context, address))
+  const alex = await Device.open(browser, 'Alex', (context) => fakePushAddress(context, address))
   const { page, context } = alex
   const worker = await serviceWorkerOf(context)
   await page.evaluate(() => navigator.serviceWorker.ready)
@@ -133,7 +133,7 @@ test('a due reminder is shown, and tapping it opens the snooze screen', async ({
 
 test('opening the app from a notification can finish a reminder', async ({ browser }) => {
   const title = unique('Bins')
-  const alex = await Device.open(browser, 'alex')
+  const alex = await Device.open(browser, 'Alex')
   await alex.page.getByLabel('New reminder').fill(title)
   await alex.page.getByLabel('Minutes').fill('1')
   await alex.page.getByRole('button', { name: 'Remind me' }).click()
@@ -142,7 +142,7 @@ test('opening the app from a notification can finish a reminder', async ({ brows
   await expect(warning).toBeVisible()
   const id = sql(`SELECT id FROM reminder WHERE title = '${title}'`)
 
-  await alex.page.goto(`/?as=alex&reminder=${id}`)
+  await alex.page.goto(`/?reminder=${id}`)
   await alex.page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
 
   await expect(alex.page.getByRole('dialog')).toBeHidden()
@@ -152,6 +152,6 @@ test('opening the app from a notification can finish a reminder', async ({ brows
   await expect(alex.page.getByRole('dialog')).toBeHidden()
 
   // The same notification, tapped on another device later.
-  await alex.page.goto(`/?as=alex&reminder=${id}`)
+  await alex.page.goto(`/?reminder=${id}`)
   await expect(alex.page.getByText('This reminder is already finished.')).toBeVisible()
 })

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { PASSWORD } from './accounts.ts'
 import { type Browser, type BrowserContext, expect, type Page } from '@playwright/test'
 
 /** One person's device: a browser with its own storage. */
@@ -13,15 +14,26 @@ export class Device {
 
   static async open(
     browser: Browser,
-    person: 'alex' | 'sam',
+    person: 'Alex' | 'Sam',
     prepare?: (context: BrowserContext) => Promise<void>,
   ) {
     const context = await browser.newContext()
     await prepare?.(context)
     const device = new Device(context, await context.newPage())
-    await device.page.goto(`/?as=${person}`)
+    await device.page.goto('/')
+    await device.signIn(person)
     await expect(device.sync).toHaveText('Up to date.')
     return device
+  }
+
+  /** A name of its own, to find it in the list of devices. */
+  readonly name = unique('Test browser')
+
+  async signIn(person: string, password = PASSWORD) {
+    await this.page.getByLabel('Name', { exact: true }).fill(person)
+    await this.page.getByLabel('Password').fill(password)
+    await this.page.getByLabel('Name for this device').fill(this.name)
+    await this.page.getByRole('button', { name: 'Sign in' }).click()
   }
 
   get sync() {
@@ -39,11 +51,12 @@ export class Device {
 
   /** The titles of all items containing this text. */
   titles(text: string) {
-    return this.page.locator('.items li').filter({ hasText: text }).locator('label')
+    return this.page.locator('.items li').filter({ hasText: text }).locator('.title')
   }
 
-  async add(title: string) {
+  async add(title: string, isPrivate = false) {
     await this.page.getByLabel('New item').fill(title)
+    if (isPrivate) await this.page.locator('.add-item').getByLabel('Private').check()
     await this.page.getByRole('button', { name: 'Add' }).click()
     await expect(this.item(title)).toBeVisible()
   }
@@ -66,12 +79,15 @@ export class Device {
   }
 
   async goOffline() {
-    await this.page.getByLabel('Pretend to be offline').check()
+    await this.page.evaluate(() => navigator.serviceWorker.ready)
+    await this.context.setOffline(true)
+    // Playwright blocks only new connections. Reloading closes the one already open.
+    await this.page.reload()
     await expect(this.sync).toContainText('Offline')
   }
 
   async reconnect() {
-    await this.page.getByLabel('Pretend to be offline').uncheck()
+    await this.context.setOffline(false)
     await expect(this.sync).toHaveText('Up to date.')
   }
 }

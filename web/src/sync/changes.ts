@@ -5,7 +5,7 @@ export type Note = {
   changeId: string
   seenVersion: number
   /** The whole item after an edit, in case the server no longer has it. */
-  fullItem?: { title: string; done: number }
+  fullItem?: { title: string; done: number; isPrivate: number }
   /** Set when an added row is really a deleted item being kept. */
   restore?: 1
 }
@@ -18,7 +18,9 @@ export type Change = {
   seenVersion: number
   title?: string
   done?: boolean
-  fullItem?: { title: string; done: boolean }
+  isPrivate?: boolean
+  share?: true
+  fullItem?: { title: string; done: boolean; isPrivate: boolean }
 }
 
 /** Turns one entry from the device's queue into a change for the server. */
@@ -26,8 +28,12 @@ export function toChange(entry: CrudEntry): Change {
   if (!entry.metadata) throw new Error(`Change to ${entry.table} has no note`)
   const note: Note = JSON.parse(entry.metadata)
   const base = { id: note.changeId, targetId: entry.id, seenVersion: note.seenVersion }
-  const { title, done } = entry.opData ?? {}
-  const fullItem = note.fullItem && { title: note.fullItem.title, done: note.fullItem.done === 1 }
+  const { title, done, private_to } = entry.opData ?? {}
+  const fullItem = note.fullItem && {
+    title: note.fullItem.title,
+    done: note.fullItem.done === 1,
+    isPrivate: note.fullItem.isPrivate === 1,
+  }
   const fields = {
     ...(title !== undefined && { title }),
     ...(done !== undefined && { done: done === 1 }),
@@ -38,9 +44,10 @@ export function toChange(entry: CrudEntry): Change {
     switch (entry.op) {
       case 'PUT':
         if (note.restore) return { ...base, type: 'RESTORE', fullItem }
-        return { ...base, type: 'CREATE', ...fields }
+        return { ...base, type: 'CREATE', ...fields, isPrivate: Boolean(private_to) }
       case 'PATCH':
-        return { ...base, type: 'EDIT', ...fields, fullItem }
+        // Items can become shared, but never private.
+        return { ...base, type: 'EDIT', ...fields, ...(private_to === null && { share: true }), fullItem }
       case 'DELETE':
         return { ...base, type: 'DELETE' }
     }

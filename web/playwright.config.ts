@@ -2,6 +2,7 @@ import { defineConfig } from '@playwright/test'
 
 export default defineConfig({
   testDir: 'e2e',
+  globalSetup: './e2e/accounts.ts',
   // Never point this at a copy of the app that holds data you want to keep.
   use: {
     baseURL: 'http://127.0.0.1:8001',

@@ -1,5 +1,4 @@
-import { signInAs } from './sync/connection.ts'
-import type { Person } from './sync/people.ts'
+import type { Authenticator } from '@powersync/web'
 
 /** Makes signed-in requests to the server. For features that need a connection. */
 export type Api = {
@@ -7,11 +6,9 @@ export type Api = {
   post(path: string, body?: object): Promise<void>
 }
 
-export function apiFor(person: Person): Api {
-  const authenticator = signInAs(person)
-
+export function apiFor(authenticator: Authenticator): Api {
   async function send(path: string, init: RequestInit, canRetry = true): Promise<Response> {
-    const token = await authenticator.resolveCredentials({})
+    const token = await authenticator.resolveCredentials({ abort: new AbortController().signal })
     const response = await fetch(path, {
       ...init,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
