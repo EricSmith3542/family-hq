@@ -33,3 +33,9 @@ family-hq:
 
   reminders:
     check-every: 1s
+
+  subscriptions:
+    # The one currency every cost is in, such as USD, EUR or GBP.
+    currency: USD
+    # How often to look for renewals that have passed, to plan the next reminder.
+    check-every: 1m
