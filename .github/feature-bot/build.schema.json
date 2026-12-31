@@ -4,7 +4,7 @@
   "required": ["title", "summary", "assumptions", "not_done"],
   "properties": {
     "title": { "type": "string", "description": "What the change does, in under 70 characters, starting with a verb" },
-    "summary": { "type": "string", "description": "What changed and how it fits together, in Markdown, for the reviewer" },
+    "summary": { "type": "string", "description": "What changed and how it fits together, in plain text, for the reviewer" },
     "assumptions": { "type": "array", "items": { "type": "string" } },
     "not_done": { "type": "array", "items": { "type": "string" }, "description": "Anything unfinished, untested or failing" }
   }

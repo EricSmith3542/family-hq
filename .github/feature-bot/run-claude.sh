@@ -23,7 +23,8 @@ fail() {
   local detail
   detail=$(printf '%s' "${2:-}" | tr '\r\n' '  ' | cut -c1-300)
   printf 'failure=%s\ndetail=%s\n' "$1" "$detail" >> "$GITHUB_OUTPUT"
-  echo "Claude did not finish: $1. $detail" >&2
+  # GitHub treats ##[ in a log as a command, even in the middle of a line.
+  echo "Claude did not finish: $1. ${detail//'##['/[}" >&2
   exit 1
 }
 
