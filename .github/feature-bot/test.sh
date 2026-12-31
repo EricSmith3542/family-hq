@@ -748,7 +748,7 @@ check 'the jobs are safe' ruby "$here/test-workflows.rb" "$workflows"
 unsafe() {
   rm -rf "$work/workflows"
   cp -R "$workflows" "$work/workflows"
-  ruby -ryaml -e 'file, change = ARGV; bot = YAML.load_file(file); jobs = bot["jobs"]; eval(change); File.write(file, bot.to_yaml)' \
+  ruby -ryaml -rjson -e 'file, change = ARGV; bot = YAML.load_file(file); jobs = bot["jobs"]; eval(change); File.write(file, JSON.generate(bot))' \
     "$work/workflows/feature-request.yml" "$2"
   ! ruby "$here/test-workflows.rb" "$work/workflows" > "$work/log" 2>&1 && has "$work/log" "$1"
 }
