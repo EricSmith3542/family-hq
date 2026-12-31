@@ -50,7 +50,9 @@ class Handler(BaseHTTPRequestHandler):
         else:
             block = {"type": "text", "text": ""}
             delta = {"type": "text_delta", "text": "Done."}
-        usage = {"input_tokens": 1, "output_tokens": 1}
+        # Far over the limit for one run, when the request asks for it.
+        expensive = "made-up expensive request" in json.dumps(body["messages"])
+        usage = {"input_tokens": 1, "output_tokens": 10_000_000 if expensive else 1}
         message = {"id": "msg_1", "type": "message", "role": "assistant", "model": body["model"],
                    "content": [], "stop_reason": None, "stop_sequence": None, "usage": usage}
         events = [

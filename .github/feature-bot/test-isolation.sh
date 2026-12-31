@@ -28,6 +28,7 @@ check() { # check NAME COMMAND...
 }
 has() { grep -qxF -- "$2" "$1"; }
 lacks() { ! grep -qF -- "$2" "$1"; }
+fails() { ! "$@"; }
 stopped() { ! pgrep -u feature-bot > /dev/null; }
 
 "$here/setup.sh" > "$work/log" 2>&1 || { cat "$work/log" >&2; exit 1; }
@@ -86,7 +87,7 @@ new_repo() {
   export GITHUB_SHA
   : > "$GITHUB_OUTPUT"
 }
-run_claude() { echo request | .github/feature-bot/run-claude.sh "$1" "$work/built" > "$work/log" 2>&1; }
+run_claude() { echo "${REQUEST:-request}" | .github/feature-bot/run-claude.sh "$1" "$work/built" > "$work/log" 2>&1; }
 
 # --- The probe finds everything when nothing protects it ---
 new_repo
@@ -149,6 +150,13 @@ for name in ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN; do
   check 'only its change is collected' test "$(grep -c '^diff' "$work/built/change.patch")" -eq 1
   check 'its answer is saved' has "$work/built/build.json" '  "title": "Test",'
   check 'nothing is left running' stopped
+
+  new_repo
+  export "$name=$token"
+  REQUEST='made-up expensive request' check "the limit for one run works with $name" fails run_claude build
+  unset "$name"
+  check 'the limit for one run says so' has "$GITHUB_OUTPUT" 'failure=run_limit'
+  check 'nothing is saved after that limit' test -z "$(ls -A "$work/built")"
 done
 
 : > "$work/requests"
