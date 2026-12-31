@@ -11,7 +11,7 @@ work=$(mktemp -d "${RUNNER_TEMP:-$HOME}/isolation.XXXX")
 tools=/opt/feature-bot-test # Where the feature-bot user can read, but not write.
 export GITHUB_OUTPUT="$work/output" GIT_CONFIG_GLOBAL=/dev/null
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
-unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN
+unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN FEATURE_BOT_HOME
 trap 'kill $(jobs -p) 2> /dev/null || true; sudo rm -rf /etc/claude-code "$tools"' EXIT
 
 passed=0
