@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Tests the bot's scripts with a made-up Claude and GitHub. Needs only Git and jq.
+# Tests the bot's scripts with a made-up Claude, GitHub and token. Needs Git, jq and Ruby.
+#
+# The first part runs anywhere, with a stand-in for the separate user that Claude runs as.
+# test-isolation.sh tests the real one. It changes the computer, so it runs only on GitHub.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -15,11 +18,38 @@ cat > "$work/bin/timeout" <<'S'
 shift 2
 exec "$@"
 S
+# Stands in for the separate user: only the separate folder and the clean environment.
+cat > "$work/bin/sudo" <<'S'
+#!/usr/bin/env bash
+case $1 in
+  systemd-run)
+    while [[ $1 != -- ]]; do
+      [[ $1 == --working-directory=* ]] && cd "${1#*=}"
+      shift
+    done
+    shift
+    exec env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN -u GITHUB_OUTPUT "$@" ;;
+  chown) ;;
+  *) exec "$@" ;;
+esac
+S
+cat > "$work/bin/bwrap" <<'S'
+#!/usr/bin/env bash
+[[ -z ${FAKE_NO_ISOLATION:-} ]]
+S
+real_git=$(command -v git)
+cat > "$work/bin/git" <<S
+#!/usr/bin/env bash
+if [[ \$* == *--git-dir=* ]]; then # Only run-claude.sh uses this.
+  if env | grep -q '=made-up-token\$'; then echo yes; else echo no; fi >> "$work/git-saw-token"
+fi
+exec "$real_git" "\$@"
+S
 cat > "$work/bin/claude" <<'S'
 #!/usr/bin/env bash
-cat > /dev/null
+cat > "$SEEN.input"
 echo "key=${ANTHROPIC_API_KEY:-} token=${CLAUDE_CODE_OAUTH_TOKEN:-} output=${GITHUB_OUTPUT:-} args=$*" > "$SEEN"
-[[ -n ${LEAK_IN_FILE:-} ]] && echo "$LEAK_IN_FILE" > leaked.txt
+[[ -n ${CHANGE:-} ]] && env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN bash -c "$CHANGE" > /dev/null
 printf '%s' "$ANSWER"
 [[ $ANSWER != *'"is_error":true'* ]]
 S
@@ -29,9 +59,10 @@ printf '%s\n' "$*" >> "$GH_CALLS"
 echo https://github.com/example/app/pull/1
 S
 chmod +x "$work"/bin/*
-export SEEN="$work/seen" GH_CALLS="$work/gh-calls"
+export FEATURE_BOT_HOME="$work/bot" SEEN="$work/seen" GH_CALLS="$work/gh-calls"
 
 passed=0
+exec < /dev/null
 check() { # check NAME COMMAND...
   local name=$1
   shift
@@ -41,13 +72,16 @@ has() { grep -qF -- "$2" "$1"; }
 lacks() { ! grep -qF -- "$2" "$1"; }
 
 new_repo() {
-  rm -rf "$work/repo" "$work/origin" "$work/built"
+  cd "$work"
+  rm -rf "$work/repo" "$work/origin" "$work/built" "$work/bot" "$work/ran"
+  mkdir -p "$work/built" "$work/bot/home"
   git init --quiet --bare "$work/origin"
   git init --quiet -b main "$work/repo"
   cd "$work/repo"
   mkdir -p .github/workflows
   echo old > app.txt
   echo old > .github/workflows/tests.yml
+  cp -R "$here" .github/feature-bot
   git add --all
   git commit --quiet -m start
   git remote add origin "$work/origin"
@@ -61,7 +95,7 @@ new_repo() {
 # --- Running Claude ---
 ok='{"is_error":false,"structured_output":{"title":"Add meals"}}'
 claude_run() { # claude_run MODE, and returns whether it worked
-  echo request | "$here/run-claude.sh" "$1" "$work/answer.json" > "$work/log" 2>&1
+  echo request | .github/feature-bot/run-claude.sh "$1" "$work/built" > "$work/log" 2>&1
 }
 claude_fails() { ! claude_run "$1"; }
 unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN
@@ -74,7 +108,8 @@ check 'nothing set up says so' has "$GITHUB_OUTPUT" 'failure=sign_in'
 new_repo
 export CLAUDE_CODE_OAUTH_TOKEN=made-up-token ANTHROPIC_API_KEY=
 check 'the subscription works' claude_run plan
-check 'the answer is saved' has "$work/answer.json" 'Add meals'
+check 'the answer is saved' has "$work/built/plan.json" 'Add meals'
+check 'the request is passed on' test "$(cat "$SEEN.input")" = request
 check 'the subscription is used' has "$SEEN" 'key= token=made-up-token output= '
 check 'planning is restricted' has "$SEEN" '--restricted --tools Read,Glob,Grep'
 check 'planning cannot run commands' lacks "$SEEN" Bash
@@ -104,17 +139,81 @@ check 'running too long says so' has "$GITHUB_OUTPUT" 'failure=time_limit'
 new_repo
 export ANSWER='{"is_error":false,"structured_output":{"title":"made-up-token"}}'
 check 'a token in the answer fails' claude_fails plan
-check 'the answer with a token is removed' test ! -e "$work/answer.json"
+check 'the answer with a token is removed' test ! -e "$work/built/plan.json"
 new_repo
 export ANSWER=$ok
-LEAK_IN_FILE=made-up-token check 'a token in a changed file fails' claude_fails build
-check 'the answer beside it is removed' test ! -e "$work/answer.json"
+CHANGE='echo made-up-token > leaked.txt' check 'a token in a changed file fails' claude_fails build
+check 'the answer beside it is removed' test ! -e "$work/built/build.json"
+check 'the change with a token is removed' test ! -e "$work/built/change.patch"
+new_repo
+check 'changing nothing fails' claude_fails build
+check 'changing nothing says so' has "$GITHUB_OUTPUT" 'failure=no_changes'
+new_repo
+CHANGE=': > .npmrc' check 'the empty files Claude Code leaves are not a change' claude_fails build
+new_repo
+CHANGE=': > .npmrc; : > app.txt' check 'emptying a file works' claude_run build
+check 'the emptied file is collected' has "$work/built/change.patch" '-old'
+check 'the empty files Claude Code leaves are not collected' lacks "$work/built/change.patch" .npmrc
+new_repo
+rm -f "$SEEN"
+FAKE_NO_ISOLATION=1 check 'a computer without isolation fails' claude_fails build
+check 'Claude never starts there' test ! -e "$SEEN"
+
+# --- Code that Claude leaves behind does not run ---
+export RAN="$work/ran" CHECKOUT="$work/repo"
+patch="$work/built/change.patch"
+
+new_repo
+CHANGE='echo new > app.txt; echo "touch $RAN" >> .github/feature-bot/run-claude.sh' \
+  check 'changing run-claude.sh works' claude_run build
+check 'the change to it is collected' has "$patch" "+touch $RAN"
+check 'the change to it does not run' test ! -e "$RAN"
+check 'the original is untouched' cmp -s "$CHECKOUT/.github/feature-bot/run-claude.sh" "$here/run-claude.sh"
+
+# Each of these runs a program when an ordinary Git command is used in the folder.
+new_repo
+CHANGE='echo new > app.txt
+  printf "#!/bin/sh\ntouch %s\ncat\n" "$RAN" > "$SEEN.program"
+  chmod +x "$SEEN.program"
+  git config core.fsmonitor "$SEEN.program"
+  git config core.hooksPath "$PWD/hooks"
+  git config filter.bad.clean "$SEEN.program"
+  git config diff.external "$SEEN.program"
+  git config diff.bad.textconv "$SEEN.program"
+  mkdir hooks
+  cp "$SEEN.program" hooks/post-index-change
+  cp "$SEEN.program" .git/hooks/post-index-change
+  echo "* filter=bad diff=bad" > .gitattributes
+  git init --quiet nested
+  echo nested > nested/file.txt
+  git -C nested add file.txt
+  git -C nested commit --quiet -m nested
+  git -C nested config core.fsmonitor "$SEEN.program"
+  rm -f "$RAN"'
+CHANGE=$CHANGE check 'changed Git settings work' claude_run build
+check 'changed Git settings do not run' test ! -e "$RAN"
+check 'the change beside them is collected' has "$patch" '+new'
+check 'a repository inside becomes plain files' has "$patch" '+nested'
+check 'Git settings are not collected' lacks "$patch" fsmonitor
+( cd "$FEATURE_BOT_HOME/work" && cp -R "$CHECKOUT/.git" . && git config core.fsmonitor "$SEEN.program" && git add --all ) < /dev/null > /dev/null 2>&1 || true
+check 'the same settings do run without protection' test -e "$RAN"
+unset CHANGE
+
+new_repo
+printf 'a\r\n' > windows.txt
+git add --all
+git commit --quiet -m windows
+GITHUB_SHA=$(git rev-parse HEAD)
+CHANGE='echo "* text eol=lf" > .gitattributes; printf "b\r\n" > windows.txt' check 'changed attributes work' claude_run build
+check 'changed attributes are ignored' has "$patch" $'+b\r'
+
+check 'Git was watched' has "$work/git-saw-token" no
+check 'Git never had the token' lacks "$work/git-saw-token" yes
 
 # --- Opening the pull request ---
 export REQUEST_ID=abc-123 RUN_ID=7-1 RUN_URL=https://example.com/run CONVERSATION='Please add meals, @someone'
 export SERVER_CHECK=success WEB_CHECK=success BROWSER_CHECK=success
 collect() {
-  mkdir "$work/built"
   git add --all
   git diff --cached --binary "$GITHUB_SHA" > "$work/built/change.patch"
   git reset --quiet --hard "$GITHUB_SHA"
@@ -164,4 +263,13 @@ collect
 REQUEST_ID='../main' check 'an odd request ID is refused' refused
 check 'an odd request ID pushes nothing' branch_count 1
 
+# --- What each job may do ---
+check 'no job with a secret runs project code' ruby "$here/test-workflows.rb" "$here/../workflows"
+
 echo "All $passed checks passed."
+
+if [[ ${GITHUB_ACTIONS:-} == true && $(uname) == Linux ]]; then
+  PATH=${PATH#"$work/bin:"} "$here/test-isolation.sh"
+else
+  echo 'Skipped test-isolation.sh, which needs a temporary GitHub computer.'
+fi

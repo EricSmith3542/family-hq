@@ -4,8 +4,10 @@ Turns a feature request into a pull request, using Claude. The app will start it
 then, start it by hand.
 
 1. **Plan.** Claude reads the code. If it needs to know more, the run ends with questions.
-2. **Build.** Claude makes the change and tests it.
-3. **Open a pull request.** It is a draft if any test failed.
+2. **Build.** Claude makes the change. It has no Docker, so it cannot run the database or
+   browser tests itself.
+3. **Check.** Another computer runs the server, web and browser checks on the change.
+4. **Open a pull request.** It is a draft if any check failed or did not finish.
 
 **Everything is public,** including the request, questions and plan.
 
@@ -19,10 +21,34 @@ then, start it by hand.
 
 Keep all three when changing the bot, and leave auto-merge off for the repository.
 
+## Who can read the Claude token
+
+**Protected:** the commands Claude runs, and the code it writes.
+
+- They run as a separate user without `sudo` or Docker, which cannot read the files or
+  processes of the user that runs GitHub's steps.
+- Claude Code removes the token from its commands' environment, and hides its own process
+  from them.
+- Claude works on a copy. The bot's scripts and prompts, and the Git settings used
+  afterwards, come from the original, so changing them in the copy does nothing.
+- The project's checks run in a separate job that has no secrets.
+
+**Not protected:** Claude's own process, which needs the token to work. A fault in Claude
+Code or Linux could still expose it, and commands can use the internet, so a stolen token
+could be sent anywhere. The bot throws away a result with an exact copy of the token in it,
+but would miss a disguised one.
+
+So an API key from the Claude Console with a low spending limit is safer than a plan token,
+which lasts a year.
+
+When changing the bot, never give a secret to a job that runs project code, and never run
+project code in the plan or build job outside `run-claude.sh`. The tests check this.
+
 ## Set up
 
-1. Run `claude setup-token`, then save the token it prints. The command asks for it, so it
-   stays out of your command history:
+1. Choose how to pay. **An API key is safer:** see [Settings](#settings). To use your Claude
+   plan instead, run `claude setup-token`, then save the token it prints. The command asks
+   for it, so it stays out of your command history:
 
    ```sh
    gh secret set CLAUDE_CODE_OAUTH_TOKEN
@@ -47,7 +73,7 @@ Each run leaves a file called `result` that says how it went. Runs wait for each
 
 | To | Do this |
 |---|---|
-| Pay by use instead of using your plan | `gh secret set ANTHROPIC_API_KEY`. It is used whenever it exists |
+| Pay by use with an API key, instead of using your plan | `gh secret set ANTHROPIC_API_KEY`. It is used whenever it exists |
 | Go back to your plan | `gh secret delete ANTHROPIC_API_KEY` |
 | Use another model | `gh variable set FEATURE_BOT_MODEL --body opus`. The default is `sonnet` |
 | Turn the bot off | `gh workflow disable "Feature request"` |
@@ -57,4 +83,6 @@ being for individual use. Switch to an API key before other people start using t
 
 ## Test the scripts
 
-`./test.sh` uses a made-up Claude and GitHub, so it costs nothing.
+`./test.sh` uses a made-up Claude, GitHub and token, so it costs nothing. On GitHub it also
+runs `test-isolation.sh`, which tries to reach the token with the real Claude Code and a
+made-up Anthropic. That part is skipped elsewhere, because it changes the computer.
