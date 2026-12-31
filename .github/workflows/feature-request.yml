@@ -27,7 +27,6 @@ concurrency:
   queue: max
 
 env:
-  CLAUDE_CODE_VERSION: 2.1.358
   MODEL: ${{ vars.FEATURE_BOT_MODEL || 'sonnet' }}
 
 jobs:
@@ -56,7 +55,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: npm install --global "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+      - run: .github/feature-bot/setup.sh
       - name: Ask Claude for a plan
         id: claude
         env:
@@ -71,7 +70,7 @@ jobs:
             if [[ $SKIP_QUESTIONS == true ]]; then
               printf '\n# No questions\n\nThey chose to start without questions. Set enough_detail to true and list your assumptions in the plan.\n'
             fi
-          } | .github/feature-bot/run-claude.sh plan "$RUNNER_TEMP/plan.json"
+          } | .github/feature-bot/run-claude.sh plan "$RUNNER_TEMP"
       - name: Decide whether to build
         id: decide
         env:
@@ -90,16 +89,16 @@ jobs:
     needs: plan
     if: needs.plan.outputs.ready == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 150
-    # Claude runs any command it likes here, so never allow writing.
+    timeout-minutes: 105
+    # GitHub's runner program remembers the Claude token until this job ends. So never run
+    # project code or install project packages here, except inside run-claude.sh, and never
+    # allow writing.
     permissions:
       contents: read
     outputs:
-      failure: ${{ steps.claude.outputs.failure || steps.patch.outputs.failure }}
+      failure: ${{ steps.claude.outputs.failure }}
       detail: ${{ steps.claude.outputs.detail }}
-      server: ${{ steps.server.outcome }}
-      web: ${{ steps.web.outcome }}
-      browser: ${{ steps.browser.outcome }}
+      built: ${{ steps.built.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -111,17 +110,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - run: npm ci
-        working-directory: web
-      - run: echo "DB_PASSWORD=$(openssl rand -hex 24)" > .env
-      - run: npm install --global "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
-      # Needed on Ubuntu to keep the Claude token away from the commands that Claude runs.
-      # Anthropic's own action does the same.
-      - name: Allow commands to be isolated
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends bubblewrap socat
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: .github/feature-bot/setup.sh
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: plan
@@ -138,23 +127,45 @@ jobs:
           {
             printf '# The request\n\n%s\n\n# The plan\n\n' "$CONVERSATION"
             jq -r '.plan, (.questions[] | "- Not answered: \(.question) Assume: \(.assumption)")' "$RUNNER_TEMP/plan/plan.json"
-          } | .github/feature-bot/run-claude.sh build "$RUNNER_TEMP/built/build.json"
-      - name: Collect the change
-        id: patch
-        run: |
-          git add --all
-          git diff --cached --binary "$GITHUB_SHA" > "$RUNNER_TEMP/built/change.patch"
-          if [[ ! -s $RUNNER_TEMP/built/change.patch ]]; then
-            echo 'failure=no_changes' >> "$GITHUB_OUTPUT"
-            exit 1
-          fi
+          } | .github/feature-bot/run-claude.sh build "$RUNNER_TEMP/built"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: built
         with:
           name: built
           path: ${{ runner.temp }}/built
 
-      # Checked here too, rather than relying on what Claude says. If one fails, the pull
-      # request is a draft that says so.
+  # Runs the project's own checks on the change, away from the Claude token, and without
+  # relying on what Claude says. If one fails, the pull request is a draft that says so.
+  check:
+    name: Check
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    # This runs code that Claude wrote. Never give it a secret, or allow writing.
+    permissions:
+      contents: read
+    outputs:
+      server: ${{ steps.server.outcome }}
+      web: ${{ steps.web.outcome }}
+      browser: ${{ steps.browser.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # By number, because code in this job could replace the files under the same name.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.built }}
+          path: ${{ runner.temp }}/built
+      - run: git apply --whitespace=nowarn "$RUNNER_TEMP/built/change.patch"
+      - run: echo "DB_PASSWORD=$(openssl rand -hex 24)" > .env
       - name: Check the server
         id: server
         continue-on-error: true
@@ -172,14 +183,15 @@ jobs:
         continue-on-error: true
         timeout-minutes: 20
         run: |
-          docker compose -p family-hq-test down -v
           docker compose -f compose.yaml -f compose.test.yaml up --build --wait
           cd web
           npm run test:browser
 
   publish:
     name: Open a pull request
-    needs: build
+    needs: [build, check]
+    # Even if the check job stopped early. The pull request is then a draft.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # The only job that can write. It runs one fixed script, and nothing Claude wrote.
@@ -193,7 +205,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: built
+          artifact-ids: ${{ needs.build.outputs.built }}
           path: ${{ runner.temp }}/built
       - name: Open the pull request
         id: publish
@@ -203,15 +215,15 @@ jobs:
           CONVERSATION: ${{ inputs.conversation }}
           RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          SERVER_CHECK: ${{ needs.build.outputs.server }}
-          WEB_CHECK: ${{ needs.build.outputs.web }}
-          BROWSER_CHECK: ${{ needs.build.outputs.browser }}
+          SERVER_CHECK: ${{ needs.check.outputs.server || 'did not finish' }}
+          WEB_CHECK: ${{ needs.check.outputs.web || 'did not finish' }}
+          BROWSER_CHECK: ${{ needs.check.outputs.browser || 'did not finish' }}
         run: .github/feature-bot/publish.sh "$RUNNER_TEMP/built"
 
   # Always leaves one file, result.json, that says how it went. The app reads only that.
   report:
     name: Report
-    needs: [plan, build, publish]
+    needs: [plan, build, check, publish]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

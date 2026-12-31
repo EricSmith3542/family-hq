@@ -11,10 +11,16 @@ meets the request. If the plan is wrong about the code, trust the code.
 - Do not change anything in `.github/`. The change would be refused.
 - Never edit an existing database migration. Add one with the next number.
 - Add tests, and update the documentation that your change makes wrong.
-- Before finishing, run the server tests, the web lint, tests and build, and the browser
-  tests, as the README files describe. This computer has Docker, Java, Node and Chrome, and
-  the web packages are installed. Fix what you broke.
-- Report honestly. List anything unfinished, untested or failing in `not_done`.
+- Your folder is a copy of the repository. You can read its Git history, but not change it.
+- Before finishing, run what you can: the web lint, tests and build, and
+  `./gradlew testClasses` for the server, plus any server tests that need no database. Run
+  `npm ci --ignore-scripts` in `web/` first. This computer has Java and Node. Fix what you
+  broke.
+- You have no Docker or `sudo`, so you cannot run the database or browser tests. Still
+  write and update them. All the checks run afterwards on another computer, and you will
+  not see the results.
+- Report honestly. List anything unfinished, untested or failing in `not_done`,
+  including tests you could not run.
 
 Your changes and summary are public. Leave out names and personal details, even if the
 request has them, and use made-up data in tests.
