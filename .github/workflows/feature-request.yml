@@ -1,7 +1,8 @@
 # Plans and builds a feature that someone asked for, then opens a pull request. It never
 # merges. See .github/feature-bot/README.md.
 #
-# Everything here is public, including the request.
+# What Claude writes is public. The request is not, so only write-prompt.sh may read it. Never
+# use it in `env` or `${{ }}`, or call this from another workflow: GitHub prints those in the log.
 name: Feature request
 run-name: Feature request ${{ inputs.request_id }}
 
@@ -12,7 +13,7 @@ on:
         description: Up to 40 letters, numbers and dashes
         required: true
       conversation:
-        description: The request, and any questions and answers so far
+        description: The request, and any questions and answers so far. Nothing private
         required: true
       skip_questions:
         description: Build it without asking anything
@@ -32,6 +33,7 @@ concurrency:
 
 env:
   MODEL: ${{ vars.FEATURE_BOT_MODEL || 'sonnet' }}
+  KEEP_DAYS: 7 # How long anyone can download the files that a run leaves.
 
 jobs:
   # Every job that uses a Claude secret needs this one, and does nothing when run again. The
@@ -80,17 +82,12 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          CONVERSATION: ${{ inputs.conversation }}
           SKIP_QUESTIONS: ${{ inputs.skip_questions }}
           TIME_LIMIT: 20m
           BUDGET: 3 # US dollars. See README.md.
         run: |
-          {
-            printf '# The request\n\n%s\n' "$CONVERSATION"
-            if [[ $SKIP_QUESTIONS == true ]]; then
-              printf '\n# No questions\n\nThey chose to start without questions. Set enough_detail to true and list your assumptions in the plan.\n'
-            fi
-          } | .github/feature-bot/run-claude.sh plan "$RUNNER_TEMP"
+          prompt=$(.github/feature-bot/write-prompt.sh plan)
+          .github/feature-bot/run-claude.sh plan "$RUNNER_TEMP" <<< "$prompt"
       - name: Decide whether to build
         id: decide
         env:
@@ -103,6 +100,7 @@ jobs:
         with:
           name: plan
           path: ${{ runner.temp }}/plan.json
+          retention-days: ${{ env.KEEP_DAYS }}
 
   build:
     name: Build
@@ -140,15 +138,12 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          CONVERSATION: ${{ inputs.conversation }}
           TIME_LIMIT: 90m
           BUDGET: 15
         run: |
           mkdir "$RUNNER_TEMP/built"
-          {
-            printf '# The request\n\n%s\n\n# The plan\n\n' "$CONVERSATION"
-            jq -r '.plan, (.questions[] | "- Not answered: \(.question) Assume: \(.assumption)")' "$RUNNER_TEMP/plan/plan.json"
-          } | .github/feature-bot/run-claude.sh build "$RUNNER_TEMP/built"
+          prompt=$(.github/feature-bot/write-prompt.sh build "$RUNNER_TEMP/plan/plan.json")
+          .github/feature-bot/run-claude.sh build "$RUNNER_TEMP/built" <<< "$prompt"
       # The change is still staged. publish.sh checks it again, so this only saves time.
       - name: Stop now if a file is refused
         id: files
@@ -158,6 +153,7 @@ jobs:
         with:
           name: built
           path: ${{ runner.temp }}/built
+          retention-days: ${{ env.KEEP_DAYS }}
 
   # Runs the project's own checks on the change, away from the Claude token, and without
   # relying on what Claude says. If one fails, the pull request is a draft that says so.
@@ -225,11 +221,13 @@ jobs:
       pull-requests: write
     outputs:
       pr_url: ${{ steps.publish.outputs.pr_url }}
-      failure: ${{ steps.publish.outputs.failure }}
-      detail: ${{ steps.publish.outputs.detail }}
+      # `expired` means that the job was run again after KEEP_DAYS.
+      failure: ${{ steps.publish.outputs.failure || steps.built.outcome == 'failure' && 'expired' || '' }}
+      detail: ${{ steps.publish.outputs.detail || steps.built.outcome == 'failure' && 'The change could not be downloaded. Start a new run.' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        id: built
         with:
           artifact-ids: ${{ needs.build.outputs.built }}
           path: ${{ runner.temp }}/built
@@ -238,7 +236,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REQUEST_ID: ${{ inputs.request_id }}
-          CONVERSATION: ${{ inputs.conversation }}
           RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SERVER_CHECK: ${{ needs.check.outputs.server || 'did not finish' }}
@@ -255,7 +252,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        id: plan
         if: needs.plan.result == 'success'
+        continue-on-error: true # It may have expired, and there must still be a result.
         with:
           name: plan
           path: plan
@@ -263,18 +262,19 @@ jobs:
           READY: ${{ needs.plan.outputs.ready }}
           PR_URL: ${{ needs.publish.outputs.pr_url }}
           # `rerun` means someone ran a run again, which never asks Claude again.
-          FAILURE: ${{ needs.limit.outputs.failure || needs.plan.outputs.failure || needs.build.outputs.failure || needs.publish.outputs.failure || github.run_attempt != '1' && needs.build.result == 'skipped' && 'rerun' || 'other' }}
-          DETAIL: ${{ needs.limit.outputs.detail || needs.plan.outputs.detail || needs.build.outputs.detail || needs.publish.outputs.detail || github.run_attempt != '1' && needs.build.result == 'skipped' && 'Start a new run instead.' || '' }}
+          FAILURE: ${{ needs.limit.outputs.failure || needs.plan.outputs.failure || needs.build.outputs.failure || needs.publish.outputs.failure || github.run_attempt != '1' && needs.build.result == 'skipped' && 'rerun' || steps.plan.outcome == 'failure' && 'expired' || 'other' }}
+          DETAIL: ${{ needs.limit.outputs.detail || needs.plan.outputs.detail || needs.build.outputs.detail || needs.publish.outputs.detail || github.run_attempt != '1' && needs.build.result == 'skipped' && 'Start a new run instead.' || steps.plan.outcome == 'failure' && 'The plan could not be downloaded. Start a new run.' || '' }}
         run: |
           [[ -f plan/plan.json ]] || { mkdir -p plan; echo '{}' > plan/plan.json; }
           # Not shown in the log, where GitHub could read parts of the text as commands.
           jq --arg ready "$READY" --arg pr "$PR_URL" --arg failure "$FAILURE" --arg detail "$DETAIL" '
             {title: (.title // null), plan: (.plan // null)} +
             if $pr != "" then {outcome: "pull_request", pullRequest: $pr}
-            elif $ready == "false" then {outcome: "questions", questions: .questions}
+            elif $ready == "false" and .questions then {outcome: "questions", questions: .questions}
             else {outcome: "failed", reason: $failure, detail: $detail} end
           ' plan/plan.json > result.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: result
           path: result.json
+          retention-days: ${{ env.KEEP_DAYS }}
