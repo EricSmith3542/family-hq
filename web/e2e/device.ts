@@ -15,12 +15,14 @@ export class Device {
   static async open(
     browser: Browser,
     person: 'Alex' | 'Sam',
+    /** An address in the app, such as `/list`. `/` is Home. */
+    screen = '/list',
     prepare?: (context: BrowserContext) => Promise<void>,
   ) {
     const context = await browser.newContext()
     await prepare?.(context)
     const device = new Device(context, await context.newPage())
-    await device.page.goto('/')
+    await device.page.goto(screen)
     await device.signIn(person)
     await expect(device.sync).toHaveText('Up to date.')
     return device
@@ -38,6 +40,20 @@ export class Device {
 
   get sync() {
     return this.page.getByRole('status', { name: 'Sync' })
+  }
+
+  /** An icon on Home, and anything its badge says. */
+  icon(name: string | RegExp) {
+    return this.page.getByRole('navigation', { name: 'Features' }).getByRole('link', { name })
+  }
+
+  heading(name: string) {
+    return this.page.getByRole('heading', { level: 1, name, exact: true })
+  }
+
+  async goHome() {
+    await this.page.getByRole('link', { name: 'Home', exact: true }).click()
+    await expect(this.heading('Family HQ')).toBeVisible()
   }
 
   notice(text: string) {

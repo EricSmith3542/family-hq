@@ -55,7 +55,9 @@ refuses, or you forgot your password, do one of these instead:
 
 See [decision 0005](docs/decisions/0005-accounts-and-privacy.md) for what signing out does.
 
-To try notifications, press Turn on under Reminders, then add a reminder for 1 minute.
+To try notifications, open Reminders, press Turn on, then add a reminder for 1 minute.
+
+The Theme menu at the top changes how the app looks on that device.
 
 | To | Run |
 |---|---|

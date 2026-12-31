@@ -28,8 +28,7 @@ export function List({ me }: { me: string }) {
   )
 
   return (
-    <section aria-labelledby="list-heading">
-      <h2 id="list-heading">List</h2>
+    <>
       <AddItem me={me} />
       {error && <p role="alert">This device could not read the list.</p>}
       {!isLoading && !error && items.length === 0 && <p>Nothing here yet.</p>}
@@ -38,7 +37,7 @@ export function List({ me }: { me: string }) {
           <Row key={item.id} me={me} item={item} />
         ))}
       </ul>
-    </section>
+    </>
   )
 }
 
@@ -116,24 +115,26 @@ function Row({ me, item }: { me: string; item: Entry }) {
           <small>{historyOf(item)}</small>
         </span>
       </label>
-      {item.private_to !== null && (
-        <button
-          type="button"
-          aria-label={`Share ${item.title}`}
-          onClick={() => {
-            const question = `Share “${item.title}” with everyone? It cannot be made private again.`
-            if (window.confirm(question)) void shareItem(database, me, item.id)
-          }}
-        >
-          Share
+      <div className="buttons">
+        {item.private_to !== null && (
+          <button
+            type="button"
+            aria-label={`Share ${item.title}`}
+            onClick={() => {
+              const question = `Share “${item.title}” with everyone? It cannot be made private again.`
+              if (window.confirm(question)) void shareItem(database, me, item.id)
+            }}
+          >
+            Share
+          </button>
+        )}
+        <button type="button" aria-label={`Rename ${item.title}`} onClick={() => setDraft(item.title)}>
+          Rename
         </button>
-      )}
-      <button type="button" aria-label={`Rename ${item.title}`} onClick={() => setDraft(item.title)}>
-        Rename
-      </button>
-      <button type="button" aria-label={`Delete ${item.title}`} onClick={() => deleteItem(database, item.id)}>
-        Delete
-      </button>
+        <button type="button" aria-label={`Delete ${item.title}`} onClick={() => deleteItem(database, item.id)}>
+          Delete
+        </button>
+      </div>
     </li>
   )
 }

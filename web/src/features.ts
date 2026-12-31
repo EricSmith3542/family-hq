@@ -1,0 +1,7 @@
+import { list } from './list/feature.tsx'
+import { reminders } from './reminders/feature.tsx'
+import type { Feature } from './shell/feature.ts'
+import { status } from './status/feature.tsx'
+
+/** Every feature, in the order the icons appear. To add one, see web/README.md. */
+export const FEATURES: Feature[] = [list, reminders, status]

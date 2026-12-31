@@ -20,7 +20,11 @@ async function storedOnDevice(page: Page) {
   })
 }
 
-const openMenu = (page: Page) => page.locator('.account summary').click()
+/** The account menu is on Home. */
+async function openMenu(device: Device) {
+  await device.goHome()
+  await device.page.locator('.account summary').click()
+}
 
 test('a wrong password does not sign in', async ({ browser }) => {
   const context = await browser.newContext()
@@ -38,6 +42,7 @@ test('a device stays signed in, and its key is hidden from the page', async ({ b
   const alex = await Device.open(browser, 'Alex')
   await alex.page.reload()
   await expect(alex.sync).toHaveText('Up to date.')
+  await alex.goHome()
   await expect(alex.page.getByText('Signed in as Alex')).toBeVisible()
 
   const cookies = await alex.context.cookies('http://127.0.0.1:8001/api/session/token')
@@ -87,7 +92,7 @@ test('signing out a lost device erases it within seconds', async ({ browser }) =
   await lost.add(milk)
   await expect(sam.item(milk)).toBeVisible()
 
-  await openMenu(sam.page)
+  await openMenu(sam)
   await sam.page.getByRole('button', { name: `Sign out ${lost.name}` }).click()
   const confirm = sam.page.getByRole('form', { name: `Sign out ${lost.name}` })
   await confirm.getByLabel('Your password').fill('not the password')
@@ -138,7 +143,7 @@ test('signing out here clears the device for the next person', async ({ browser 
   await expect(device.sync).toHaveText('Up to date.')
 
   device.page.on('dialog', (dialog) => dialog.accept())
-  await openMenu(device.page)
+  await openMenu(device)
   await device.page.getByRole('button', { name: 'Sign out of this device' }).click()
   await expect(device.page.getByRole('button', { name: 'Sign in' })).toBeVisible()
   expect(sql(`SELECT count(*) FROM device WHERE name = '${device.name}'`)).toBe('0')
@@ -156,7 +161,7 @@ test('signing out in one tab signs out the others', async ({ browser }) => {
   await expect(second.getByRole('status', { name: 'Sync' })).toHaveText('Up to date.')
 
   device.page.on('dialog', (dialog) => dialog.accept())
-  await openMenu(device.page)
+  await openMenu(device)
   await device.page.getByRole('button', { name: 'Sign out of this device' }).click()
 
   await expect(device.page.getByRole('button', { name: 'Sign in' })).toBeVisible()
@@ -165,7 +170,10 @@ test('signing out in one tab signs out the others', async ({ browser }) => {
 
 test('a private reminder is hidden, and a shared one can be finished by anyone', async ({ browser }) => {
   const [gift, bins] = [unique('Gift'), unique('Bins')]
-  const [alex, sam] = [await Device.open(browser, 'Alex'), await Device.open(browser, 'Sam')]
+  const [alex, sam] = [
+    await Device.open(browser, 'Alex', '/reminders'),
+    await Device.open(browser, 'Sam', '/reminders'),
+  ]
   for (const title of [gift, bins]) {
     await alex.page.getByLabel('New reminder').fill(title)
     await alex.page.getByLabel('Hours').fill('1')
@@ -237,7 +245,7 @@ async function listenToSync(token: string) {
 
 test('a new device appears in the open list by itself', async ({ browser }) => {
   const first = await Device.open(browser, 'Alex')
-  await openMenu(first.page)
+  await openMenu(first)
   await expect(first.page.getByText('This device', { exact: true })).toBeVisible()
 
   const second = await Device.open(browser, 'Alex')

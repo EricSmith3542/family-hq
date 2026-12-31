@@ -1,12 +1,18 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import './theme/themes.css'
 import { reloadWhenAccountChanges, savedAccount } from './account/account.ts'
 import { createAuthenticator, eraseDevice } from './account/session.ts'
 import { SignIn } from './account/SignIn.tsx'
 import { apiFor } from './api.ts'
 import App from './App.tsx'
 import { connect, openDatabase } from './sync/database.ts'
+import { showTheme } from './theme/themes.ts'
+
+showTheme()
+// Some themes follow the device between light and dark.
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', showTheme)
 
 const root = createRoot(document.getElementById('root')!)
 const account = savedAccount()

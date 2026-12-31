@@ -1,41 +1,73 @@
 import { PowerSyncContext } from '@powersync/react'
 import type { Authenticator, PowerSyncDatabase } from '@powersync/web'
-import type { Account } from './account/account.ts'
+import { useEffect, useRef } from 'react'
 import { AccountMenu } from './account/AccountMenu.tsx'
 import { SignOutWatcher } from './account/SignOutWatcher.tsx'
-import type { Api } from './api.ts'
-import { DeletedItems } from './list/DeletedItems.tsx'
-import { List } from './list/List.tsx'
-import { Notices } from './list/Notices.tsx'
-import { Reminders } from './reminders/Reminders.tsx'
+import { FEATURES } from './features.ts'
+import type { FeatureProps } from './shell/feature.ts'
+import { Home } from './shell/Home.tsx'
+import { HOME, usePath } from './shell/navigation.ts'
+import { ScreenLink } from './shell/ScreenLink.tsx'
 import { SyncStatus } from './sync/SyncStatus.tsx'
-import { SystemStatus } from './SystemStatus.tsx'
+import { ThemePicker } from './theme/ThemePicker.tsx'
 import { UpdateNotice } from './UpdateNotice.tsx'
 
-type Props = {
+type Props = FeatureProps & {
   database: PowerSyncDatabase
-  api: Api
-  account: Account
   authenticator: Authenticator
   onSignedOut: () => void
 }
 
-export default function App({ database, api, account, authenticator, onSignedOut }: Props) {
+/** What surrounds every screen, and the choice of which one to show. */
+export default function App({ database, authenticator, onSignedOut, ...props }: Props) {
+  const path = usePath()
+  // Home, unless the address is a feature's.
+  const feature = FEATURES.find(({ id }) => path === `/${id}`)
+  const heading = useHeadingFocus(path)
+
   return (
     // Lets every component below reach the database with usePowerSync().
     <PowerSyncContext.Provider value={database}>
       <SignOutWatcher authenticator={authenticator} />
       <main>
-        <h1>Family HQ</h1>
-        <UpdateNotice />
-        <AccountMenu api={api} account={account} onSignedOut={onSignedOut} />
+        <title>{feature ? `${feature.name} · Family HQ` : 'Family HQ'}</title>
+        <div className="toolbar">
+          {feature && (
+            <ScreenLink to={HOME} className="home-link">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m4 11 8-7 8 7M6 10v10h12V10" />
+              </svg>
+              Home
+            </ScreenLink>
+          )}
+          <ThemePicker />
+        </div>
+        <h1 key={path} ref={heading} tabIndex={-1}>
+          {feature?.name ?? 'Family HQ'}
+        </h1>
         <SyncStatus />
-        <Notices />
-        <DeletedItems me={account.memberId} />
-        <List me={account.memberId} />
-        <Reminders api={api} account={account} />
-        <SystemStatus />
+        <UpdateNotice />
+        <div key={feature?.id} className="screen">
+          {feature ? <feature.Screen {...props} /> : <Home features={FEATURES} {...props} />}
+        </div>
+        {!feature && <AccountMenu {...props} onSignedOut={onSignedOut} />}
+        {FEATURES.map(({ id, Everywhere }) => Everywhere && <Everywhere key={id} {...props} />)}
       </main>
     </PowerSyncContext.Provider>
   )
+}
+
+/** Starts each newly opened screen at its top, for eyes, keyboards and screen readers. */
+function useHeadingFocus(path: string) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  const shown = useRef(path)
+
+  useEffect(() => {
+    if (shown.current === path) return
+    shown.current = path
+    heading.current?.focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+  }, [path])
+
+  return heading
 }
