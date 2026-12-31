@@ -235,6 +235,7 @@ collect() {
   echo '{"title":"Add meals","summary":"Meals.","assumptions":["Dinner only"],"not_done":[]}' > "$work/built/build.json"
 }
 publish() { "$here/publish.sh" "$work/built" > "$work/log" 2>&1; }
+quick_publish() { perl -e 'alarm 20; exec @ARGV' "$here/publish.sh" "$work/built" > "$work/log" 2>&1; }
 refused() { ! publish; }
 branch_count() { [[ $(git -C "$work/origin" for-each-ref refs/heads | wc -l) -eq $1 ]]; }
 
@@ -469,7 +470,8 @@ marker='## Written by Claude and the person who asked'
 fixed_part() { sed "/^$marker\$/,\$d" "$body"; }
 their_part() { sed "1,/^$marker\$/d" "$body"; }
 write_answer() { # write_answer TEXT, which goes everywhere that Claude writes
-  jq -n --arg text "$1" '{title: $text, summary: $text, assumptions: [$text, $text], not_done: [$text]}' > "$work/built/build.json"
+  # Through a pipe, because Linux limits the length of an argument.
+  printf '%s' "$1" | jq -Rs '. as $text | {title: $text, summary: $text, assumptions: [$text, $text], not_done: [$text]}' > "$work/built/build.json"
 }
 contained() { # Only blank lines, indented lines and the script's own.
   ! their_part | grep -vE '^ *$|^    ' | grep -vxF \
@@ -491,10 +493,11 @@ is_contained() { # is_contained NAME TEXT
   stage 100644 "$new" app2.txt
   change_index
   write_answer "$text"
-  CONVERSATION=$text check "$1 is published" publish
+  CONVERSATION=${text:0:20000} check "$1 is published" publish
   check "$1 leaves the results alone" test "$(fixed_part)" = "$expected"
   check "$1 stays in its section" contained
   check "$1 leaves one heading" once "$marker"
+  check "$1 is said to prove nothing" once 'Everything below is their text, shown without formatting. It does not prove that any check passed.'
   check "$1 leaves one set of results" once '## Checks run by the bot'
   check "$1 keeps all four sections" test "$(their_part | grep -c '^### ')" -eq 4
   check "$1 cannot link or notify" test "$(their_part | grep '^    ' | grep -cE '[@#][A-Za-z0-9 ]|://[a-z]|GH-[0-9]')" -eq 0
@@ -570,6 +573,16 @@ for text in 'word ' $'x\n' '@' '#' '`' '<' $'\xf0\x9f\x98\x80' ' '; do
   check "far too much of '$text' says so" test "$(grep -cxF '    [Too long. The rest is left out.]' "$body")" -eq 4
 done
 
+is_contained 'text that grows' "$(repeat $'x\n' 2900)"
+check 'text that grows is cut off' test "$(grep -cxF '    [Too long. The rest is left out.]' "$body")" -eq 4
+
+# Enough text to take many minutes if it is not cut off first.
+start
+stage 100644 "$new" app2.txt
+change_index
+jq -n '("word " * 300000) as $text | {title: $text, summary: $text, assumptions: [$text], not_done: [$text]}' > "$work/built/build.json"
+check 'an enormous text is quick' quick_publish
+
 # Every kind of flagged file, with long names, and too much text.
 start
 long=$(repeat 'long-folder-name/' 8)
@@ -580,7 +593,7 @@ for i in {1..25}; do
 done | git update-index --add --index-info
 change_index
 write_answer "$(repeat $'\xf0\x9f\x98\x80' 30000)"
-CONVERSATION=$(repeat '@' 30000) check 'the longest warning is published' publish
+CONVERSATION=$(repeat '@' 20000) check 'the longest warning is published' publish
 check 'the longest warning fits' test "$(body_length)" -lt 65536
 check 'the longest warning is whole' test "$(fixed_part | grep -c '^- `')" -eq 11
 check 'the results are after it' has <(fixed_part) '- Browser: success'

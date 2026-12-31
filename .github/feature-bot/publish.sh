@@ -23,7 +23,8 @@ def visible: gsub("\r\n?|\\p{Zl}|\\p{Zp}"; "\n") | gsub("(?![\n\t])[\\p{Cc}\\p{C
 # because GitHub reads more than what it shows.
 def unlinked: gsub("(?<sign>@|#|://|[Gg][Hh]-)"; "\(.sign)\u200b");
 def section($heading; $longest):
-  (length > $longest) as $cut | .[:$longest] # Again below, because the steps between add to it.
+  # Cut before the slow steps below, and again after them, because they add to it.
+  (length > $longest) as $cut | .[:$longest]
   | visible | select($cut or test("\\S"))
   | gsub("(?<line>[^\n]{60,100}) +"; "\(.line)\n") # Code blocks do not wrap.
   | unlinked | gsub("(?<start>^|\n)"; "\(.start)    ")
@@ -34,7 +35,7 @@ def list: map("- " + .) | join("\n");
 # like "Fixes #1" and "[skip ci]" are instructions.
 def title:
   .[:1000] | visible | gsub("[^\\p{L}\\p{N} ,.'()/+-]"; " ") | gsub("(?i)gh-(?=[0-9])"; "GH ")
-  | gsub(" +"; " ") | gsub("^[ -]+"; "") | .[:100] | gsub(" +$"; "");
+  | gsub(" +"; " ") | .[:100] | gsub("^ | $"; "");
 JQ
 
 title=$(jq -r "$functions .title | title" "$folder/build.json")
