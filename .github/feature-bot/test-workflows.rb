@@ -37,6 +37,36 @@ expect(can_write == %w[publish], "Only publish may write to GitHub, not: #{can_w
   end
 end
 
+# Nothing that costs money starts unless check-limit.sh let the run go on.
+limit = jobs['limit'] || {}
+expect(limit['permissions'] == { 'actions' => 'read', 'contents' => 'read' }, 'The limit job must only read.')
+expect(limit['steps'].to_a.any? { |step| step['run'] == '.github/feature-bot/check-limit.sh' }, 'The limit job must check the limit.')
+expect(([limit] + limit['steps'].to_a).none? { |part| part.key?('if') || part.key?('continue-on-error') },
+       'The limit job must not skip its check, or ignore that it failed.')
+expect(limit['steps'].to_a.none? { |step| step['run'].to_s =~ project_code }, 'The limit job must not run project code.')
+can_list = jobs.select { |_, job| job['permissions'].to_s =~ /actions|-all/ }.keys
+expect(can_list == %w[limit], "Only limit may read the list of runs, not: #{can_list}")
+with_secret.each do |name|
+  job = jobs[name]
+  expect(Array(job['needs']).include?('limit'), "#{name} uses a secret, so it must need the limit job.")
+  # Without always() and similar, a job starts only if the jobs it needs worked.
+  expect(job['if'].to_s.start_with?("github.run_attempt == '1'") && job['if'] !~ /\|\||always|failure|cancelled/,
+         "#{name} uses a secret, so it must start only once, after the limit job.")
+  job['steps'].each do |step|
+    next unless step['env'].to_s =~ secret
+    expect(step['env']['BUDGET'].to_s =~ /\A[1-9]\d?\z/, "#{name} must limit what one run may use.")
+  end
+end
+# check-limit.sh leaves these two out when it looks for jobs that may have cost money.
+script = File.read("#{__dir__}/check-limit.sh")
+%w[limit report].each do |id|
+  expect(script.include?(%(.name == "#{jobs.dig(id, 'name')}")), "check-limit.sh must know the name of the #{id} job.")
+end
+failure = jobs['report'].to_s
+%w[limit plan build publish].each do |id|
+  expect(failure.include?("needs.#{id}.outputs.failure"), "report must say why #{id} failed.")
+end
+
 check = jobs['check'] || {}
 expect(check['steps'].to_a.any? { |step| step['run'].to_s =~ project_code }, 'The check job must run the checks.')
 expect(check['permissions'] == { 'contents' => 'read' }, 'The check job must only read.')

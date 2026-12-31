@@ -91,7 +91,9 @@ gh workflow run "Feature request" -f request_id=test-1 -f conversation="Add a da
 Add `-f skip_questions=true` to build without questions. To answer questions, start it again
 with the request, the questions and the answers together in `conversation`.
 
-Each run leaves a file called `result` that says how it went. Runs wait for each other.
+Each run leaves a file called `result` that says how it went. Runs wait for each other, up to
+100 at a time. To try again, start a new run. Running an old one again never asks Claude
+again. If it would have to, it stops with the reason `rerun`.
 
 ## Settings
 
@@ -99,11 +101,52 @@ Each run leaves a file called `result` that says how it went. Runs wait for each
 |---|---|
 | Pay by use with an API key, instead of using your plan | `gh secret set ANTHROPIC_API_KEY`. It is used whenever it exists |
 | Go back to your plan | `gh secret delete ANTHROPIC_API_KEY` |
+| Allow another number of runs a day | `gh variable set FEATURE_BOT_DAILY_RUNS --body 10`. From 1 to 99. The default is 5 |
+| Change what one run may use | Change `BUDGET` in `feature-request.yml`. See [Limits](#limits) |
 | Use another model | `gh variable set FEATURE_BOT_MODEL --body opus`. The default is `sonnet` |
 | Turn the bot off | `gh workflow disable "Feature request"` |
 
-Anthropic's [rules](https://code.claude.com/docs/en/legal-and-compliance) describe plans as
-being for individual use. Switch to an API key before other people start using this.
+Anthropic's [rules](https://code.claude.com/docs/en/legal-and-compliance) say that plan limits
+assume ordinary, individual use, and that a plan may not serve other people's requests. Switch
+to an API key before other people start using this.
+
+## Limits
+
+| Limit | Default | `reason` in the result |
+|---|---|---|
+| Runs in 24 hours | 5 | `daily_limit`, with when to try again |
+| One plan | about $3, 20 minutes | `run_limit` or `time_limit` |
+| One build | about $15, 90 minutes | `run_limit` or `time_limit` |
+
+- **Runs** are counted by `check-limit.sh`, from GitHub's own list, before Claude starts. It
+  looks at the 24 hours before the run was asked for. Failed runs, cancelled runs and runs that
+  only asked questions count. Runs that never reached Claude do not. If the list cannot be read,
+  nothing starts, and the reason is `limit_check`.
+- **Dollars** are Claude Code's own
+  [estimate](https://code.claude.com/docs/en/agent-sdk/agent-loop#budget-headroom), at API
+  prices. It works the same with a plan, which is not charged that amount. A run can go slightly
+  over. A run that is stopped opens no pull request, but what it used is still spent.
+
+**These limits prevent accidents and ordinary overuse. They are not a firm limit on money.**
+Five runs a day could still cost about $90 a day. They also do not stop anyone who can start
+workflows from another branch, delete runs, or change the repository's variables or these files.
+
+### Set a firm limit on money
+
+Only Anthropic can enforce one, on an API key that nothing else uses. As an admin of your
+organization in the [Claude Console](https://platform.claude.com/):
+
+1. Under [Workspaces](https://platform.claude.com/settings/workspaces), choose **Create
+   workspace** and make one for this bot. A limit on the default workspace might not cover
+   everything.
+2. Under [Spend limits](https://platform.claude.com/spending/spend-limits), find **Workspace
+   limits**, select that workspace, and choose **Set limit** next to **Monthly spend limit**.
+3. Under [API keys](https://platform.claude.com/settings/keys), select that workspace, choose
+   **Create key**, and make sure the key works only in that workspace.
+4. Run `gh secret set ANTHROPIC_API_KEY` and paste the key.
+
+Anthropic explains [workspace limits](https://platform.claude.com/docs/en/manage-claude/workspaces#workspace-limits)
+and [how to make a workspace and key](https://support.claude.com/en/articles/9796807).
 
 ## Test the scripts
 

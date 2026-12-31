@@ -61,8 +61,36 @@ echo "key=${ANTHROPIC_API_KEY:-} token=${CLAUDE_CODE_OAUTH_TOKEN:-} output=${GIT
 printf '%s' "$ANSWER"
 [[ $ANSWER != *'"is_error":true'* ]]
 S
+# `gh api` answers from $GH_RUNS, a list of runs, a few at a time like GitHub's pages.
 cat > "$work/bin/gh" <<'S'
 #!/usr/bin/env bash
+if [[ $1 == api ]]; then
+  path=${*: -1}
+  path=${path#repos/example/app/actions/}
+  case ${FAKE_GH:-}:$path in
+    fail:* | fail-list:workflows/* | fail-jobs:*/jobs*) echo 'HTTP 502' >&2; exit 1 ;;
+    empty-list:workflows/*) echo '{"total_count":0,"workflow_runs":[]}'; exit ;;
+    nothing-list:workflows/* | nothing-jobs:*/jobs*) exit ;;
+    odd-list:workflows/* | odd-jobs:*/jobs*) echo '{"message":"odd"}'; exit ;;
+  esac
+  pages=1
+  [[ $* == *--paginate* ]] && pages=9999
+  [[ ${FAKE_GH:-} == short ]] && pages=1
+  exec jq -c --arg path "$path" --argjson pages "$pages" '
+    def paged(name): . as $all | range(0; [([length, 1] | max) / 3 | ceil, $pages] | min) as $page |
+      {total_count: ($all | length), (name): $all[$page * 3:$page * 3 + 3]};
+    if $path | startswith("workflows/9/runs?") then
+      ($path | capture("created=(?<from>[^.]*)[.][.](?<to>.*)$")) as $time |
+      map(select(.created_at >= $time.from and .created_at <= $time.to) | del(.jobs)) |
+      sort_by(-.run_number) | paged("workflow_runs")
+    else
+      ($path | capture("^runs/(?<id>[0-9]+)(?<jobs>/jobs.filter=all&)?")) as $asked |
+      (.[] | select(.id == ($asked.id | tonumber))) |
+      if $path | contains("/jobs") then
+        (.run_attempt as $last | .jobs | if $asked.jobs then . else map(select(.run_attempt == $last)) end) | paged("jobs")
+      else del(.jobs) end
+    end' "$GH_RUNS"
+fi
 printf '%s\n' "$*" >> "$GH_CALLS"
 echo https://github.com/example/app/pull/1
 S
@@ -149,6 +177,22 @@ new_repo
 export ANSWER=$ok
 FAKE_TIMEOUT=1 check 'running too long fails' claude_fails build
 check 'running too long says so' has "$GITHUB_OUTPUT" 'failure=time_limit'
+
+# What the real Claude Code answers. test-isolation.sh checks that.
+for answer in '{"subtype":"error_max_budget_usd","is_error":true,"errors":["Reached maximum budget ($15)"]}' \
+  '{"subtype":"error_max_budget_usd","is_error":false,"structured_output":{"title":"Half"}}'; do
+  new_repo
+  export ANSWER=$answer
+  BUDGET=15 CHANGE='echo half > app.txt' check 'using too much fails' claude_fails build
+  check 'using too much says so' has "$GITHUB_OUTPUT" 'failure=run_limit'
+  check 'using too much says how much' has "$GITHUB_OUTPUT" 'about $15'
+  check 'nothing half-finished is saved' test -z "$(ls -A "$work/built")"
+  check 'the limit is passed on' has "$SEEN" '--max-budget-usd 15'
+done
+new_repo
+export ANSWER=$ok
+check 'planning without a limit set works' claude_run plan
+check 'there is always a limit' has "$SEEN" '--max-budget-usd 3'
 
 new_repo
 export ANSWER='{"is_error":false,"structured_output":{"title":"made-up-token"}}'
@@ -598,8 +642,143 @@ check 'the longest warning fits' test "$(body_length)" -lt 65536
 check 'the longest warning is whole' test "$(fixed_part | grep -c '^- `')" -eq 11
 check 'the results are after it' has <(fixed_part) '- Browser: success'
 
+# --- How many runs a day ---
+export GH_RUNS="$work/runs.json" GITHUB_REPOSITORY=example/app GITHUB_RUN_ID=1000 REQUEST_ID=abc-123
+# runs LIST: this run is number 1000, asked for at noon. LIST has [NUMBER, MINUTES BEFORE, KIND].
+runs() {
+  jq -n "($1)"' as $list |
+    def job(name; conclusion; steps; attempt): {name: name, conclusion: conclusion, steps: [range(steps)], run_attempt: attempt};
+    def skipped: job("Plan", "Build", "Check", "Open a pull request"; "skipped"; 0; 1);
+    def kind:
+      if . == "refused" then ["failure", [job("Check the limit"; "failure"; 4; 1), skipped, job("Report"; "success"; 5; 1)]]
+      elif . == "waited" then ["cancelled", []]
+      elif . == "stopped-early" then ["cancelled", [job("Check the limit"; "cancelled"; 2; 1), job("Plan"; "cancelled"; 0; 1), job("Report"; "success"; 5; 1)]]
+      elif . == "cancelled" then ["cancelled", [job("Check the limit"; "success"; 4; 1), job("Plan"; "cancelled"; 6; 1), job("Report"; "success"; 5; 1)]]
+      elif . == "failed" then ["failure", [job("Check the limit"; "success"; 4; 1), job("Plan"; "failure"; 6; 1), job("Report"; "success"; 5; 1)]]
+      elif . == "questions" then ["success", [job("Check the limit"; "success"; 4; 1), job("Plan"; "success"; 9; 1), job("Build"; "skipped"; 0; 1), job("Report"; "success"; 5; 1)]]
+      elif . == "again" then ["success", [job("Check the limit"; "success"; 4; 1, 2), job("Plan"; "failure"; 6; 1), job("Plan"; "skipped"; 0; 2), job("Report"; "success"; 5; 1, 2)]]
+      elif . == "renamed" then ["success", [job("Something else"; "success"; 4; 1)]]
+      elif . == "no-jobs" then ["failure", []]
+      elif . == "in_progress" then [null, [job("Check the limit"; "success"; 4; 1)]] # Plan comes next.
+      else [null, []] end;
+    [$list + [[1000, 0, "in_progress"]] | .[] | . as [$number, $minutes, $kind] | ($kind | kind) as [$conclusion, $jobs] |
+      {id: $number, run_number: $number, workflow_id: 9, run_attempt: (if $kind == "again" then 2 else 1 end),
+       head_branch: (if $kind == "renamed" then "other" else "main" end), conclusion: $conclusion,
+       status: (if $conclusion then "completed" else $kind end),
+       created_at: ("2027-01-01T12:00:00Z" | fromdateiso8601 - $minutes * 60 | todateiso8601),
+       jobs: [$jobs | to_entries[] | .value + {id: ($number * 100 + .key)}]}]' > "$GH_RUNS"
+}
+may_run() { : > "$GITHUB_OUTPUT"; "$here/check-limit.sh" > "$work/log" 2>&1; }
+stops() { # stops REASON
+  ! may_run && has "$GITHUB_OUTPUT" "failure=$1" && lacks "$work/log" 'This is run'
+}
+same() { jq -n --arg kind "$1" --argjson count "$2" '[range($count) | [900 + ., 59 + $count - ., $kind]]'; }
+
+runs '[]'
+check 'the first run may start' may_run
+check 'it is the first' has "$work/log" 'This is run 1 of 5'
+runs "$(same failed 4)"
+check 'the last run below the limit may start' may_run
+check 'it is the last' has "$work/log" 'This is run 5 of 5'
+runs "$(same failed 5)"
+check 'a run at the limit stops' stops daily_limit
+check 'it says the limit' has "$GITHUB_OUTPUT" 'detail=The daily limit of 5 runs was reached.'
+check 'it says when to try again' has "$GITHUB_OUTPUT" 'Try again after 2027-01-02 10:57 UTC.'
+runs "$(same failed 8)"
+check 'a run above the limit stops' stops daily_limit
+check 'it waits for enough runs to end' has "$GITHUB_OUTPUT" 'Try again after 2027-01-02 10:57 UTC.'
+
+for kind in failed cancelled questions again renamed no-jobs in_progress queued pending waiting; do
+  runs "$(same "$kind" 5)"
+  check "$kind runs count" stops daily_limit
+done
+for kind in refused waited stopped-early; do
+  runs "$(same "$kind" 12)"
+  check "$kind runs do not count" may_run
+  check "$kind runs leave the count alone" has "$work/log" 'This is run 1 of 5'
+done
+runs "$(jq -n '[range(5) | [900 + ., 600, "failed"]] + [range(20) | [910 + ., 60, "refused"]]')"
+check 'older runs behind refused ones count' stops daily_limit
+check 'refused runs do not make it wait longer' has "$GITHUB_OUTPUT" 'Try again after 2027-01-02 02:01 UTC.'
+runs '[range(5) | [900 + ., 1441, "failed"]]'
+check 'runs from over a day ago do not count' may_run
+runs '[range(5) | [900 + ., 1440, "failed"]]'
+check 'runs from exactly a day ago count' stops daily_limit
+# Started at the same moment: the first five may run, and the rest may not.
+runs '[range(4) | [996 + ., 0, "pending"]] + [range(20) | [1001 + ., 0, "pending"]]'
+check 'the fifth of many started at once may run' may_run
+runs '[range(5) | [995 + ., 0, "pending"]] + [range(20) | [1001 + ., 0, "pending"]]'
+check 'the sixth of many started at once stops' stops daily_limit
+
+runs '[]'
+for mode in fail fail-list empty-list nothing-list odd-list; do
+  FAKE_GH=$mode check "a list that cannot be read stops it, $mode" stops limit_check
+done
+runs "$(same failed 4)"
+for mode in short fail-jobs nothing-jobs odd-jobs; do
+  FAKE_GH=$mode check "missing results stop it, $mode" stops limit_check
+done
+runs "$(same refused 1)"
+FAKE_GH=short check 'missing jobs stop it' stops limit_check
+runs '[range(999) | [1 + ., 60, "refused"]]'
+check 'more runs than GitHub lists stop it' stops limit_check
+runs '[]'
+GITHUB_RUN_ID=7 check 'a run that GitHub does not know stops' stops limit_check
+for id in '' '../main' 'a b' "$(printf '%041d' 0)"; do
+  REQUEST_ID=$id check 'an odd request ID stops first' stops request_id
+done
+
+for setting in '' ' ' 0 -1 +7 05 1.5 1e3 100 99999999999999999999 no 'a[$(touch ran)]' $'9\n9' '9 9'; do
+  runs "$(same failed 4)"
+  DAILY_RUNS=$setting check "a limit of '$setting' allows five" may_run
+  runs "$(same failed 5)"
+  DAILY_RUNS=$setting check "a limit of '$setting' stops the sixth" stops daily_limit
+done
+for setting in 1 2 10 99; do
+  runs "$(same failed $((setting - 1)))"
+  DAILY_RUNS=$setting check "a limit of $setting allows that many" may_run
+  runs "$(same failed "$setting")"
+  DAILY_RUNS=$setting check "a limit of $setting stops the next" stops daily_limit
+done
+
 # --- What each job may do ---
-check 'no job with a secret runs project code' ruby "$here/test-workflows.rb" "$here/../workflows"
+workflows="$here/../workflows"
+check 'the jobs are safe' ruby "$here/test-workflows.rb" "$workflows"
+# unsafe MESSAGE CHANGE: a change to the workflow that the checks must notice.
+unsafe() {
+  rm -rf "$work/workflows"
+  cp -R "$workflows" "$work/workflows"
+  ruby -ryaml -e 'file, change = ARGV; bot = YAML.load_file(file); jobs = bot["jobs"]; eval(change); File.write(file, bot.to_yaml)' \
+    "$work/workflows/feature-request.yml" "$2"
+  ! ruby "$here/test-workflows.rb" "$work/workflows" > "$work/log" 2>&1 && has "$work/log" "$1"
+}
+while IFS='@' read -r message change; do
+  check "noticed: $change" unsafe "$message" "$change"
+done <<'S'
+extra uses a secret, so it must need the limit job.@jobs["extra"] = jobs["plan"].merge("needs" => "check")
+extra uses a secret, so it must start only once@jobs["extra"] = jobs["plan"].reject { |key| key == "if" }
+plan uses a secret, so it must need the limit job.@jobs["plan"].delete("needs")
+build uses a secret, so it must need the limit job.@jobs["build"]["needs"] = "plan"
+plan uses a secret, so it must start only once@jobs["plan"]["if"] = "always()"
+build uses a secret, so it must start only once@jobs["build"]["if"] += " && !cancelled()"
+build must limit what one run may use.@jobs["build"]["steps"].each { |step| step["env"]&.delete("BUDGET") }
+The limit job must not skip its check@jobs["limit"]["continue-on-error"] = true
+The limit job must not skip its check@jobs["limit"]["steps"].last["continue-on-error"] = true
+The limit job must not skip its check@jobs["limit"]["steps"].last["if"] = "false"
+The limit job must check the limit.@jobs["limit"]["steps"].pop
+The limit job must only read.@jobs["limit"]["permissions"]["actions"] = "write"
+Only limit may read the list of runs@jobs["build"]["permissions"]["actions"] = "read"
+Only limit may read the list of runs@jobs["check"]["permissions"] = "read-all"
+check-limit.sh must know the name of the limit job.@jobs["limit"]["name"] = "Limit"
+report must say why limit failed.@jobs["report"]["steps"].each { |step| step["env"]&.delete("FAILURE") }
+Only plan and build may use a secret@jobs["limit"]["env"] = { "KEY" => "${{ secrets.ANTHROPIC_API_KEY }}" }
+S
+
+# The report's own script, with what the limit job passes on.
+mkdir "$work/report"
+report=$(ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["jobs"]["report"]["steps"].map { |step| step["run"] }.compact' "$workflows/feature-request.yml")
+(cd "$work/report" && READY='' PR_URL='' FAILURE=daily_limit DETAIL='Try again after noon.' bash -c "$report")
+check 'the report gives the reason' test "$(jq -c '[.outcome, .reason, .detail]' "$work/report/result.json")" = '["failed","daily_limit","Try again after noon."]'
 
 echo "All $passed checks passed."
 

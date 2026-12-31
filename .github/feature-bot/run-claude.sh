@@ -88,6 +88,7 @@ answer=$(
     timeout --kill-after=30s "${TIME_LIMIT:-20m}" \
     claude -p "${options[@]}" \
     --model "${MODEL:-sonnet}" \
+    --max-budget-usd "${BUDGET:-3}" \
     --append-system-prompt "$(cat "$here/$mode.md")" \
     --json-schema "$(cat "$here/$mode.schema.json")" \
     --setting-sources '' \
@@ -100,6 +101,8 @@ unset ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN
 export -n secret
 
 [[ $status == 124 || $status == 137 ]] && fail time_limit
+[[ $(jq -r '.subtype' <<< "$answer" 2> /dev/null) == error_max_budget_usd ]] &&
+  fail run_limit "Claude stopped at the limit for one run, about \$${BUDGET:-3}. Ask for something smaller."
 
 if ! jq -e '.is_error == false and .structured_output' <<< "$answer" > /dev/null 2>&1; then
   message=$(jq -r '.result // empty' <<< "$answer" 2> /dev/null || true)
