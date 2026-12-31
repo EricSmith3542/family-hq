@@ -40,7 +40,8 @@ merged first.
 Next come the results of the checks, taken from GitHub. Text from Claude and from the request
 is always below them, under its own heading and without formatting, so it cannot hide or
 imitate them. **This does not prove the results are true.** The checks run code that Claude
-wrote, so a harmful change could make its own checks pass.
+wrote, so a harmful change could make its own checks pass. It cannot affect later
+test runs through GitHub's caches, because the bot has no access to them (`cache-mode: none`).
 
 No list can cover everything: the app's ordinary code and tests also run on your computer.
 

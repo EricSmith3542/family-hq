@@ -21,6 +21,10 @@ on:
 
 permissions: {}
 
+# These jobs run code that Claude wrote, and start on main, where a saved cache would be used
+# by later test runs. GitHub itself refuses them all caches, so root access does not help.
+cache-mode: none
+
 # One at a time. Others wait their turn.
 concurrency:
   group: feature-request
