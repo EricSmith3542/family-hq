@@ -26,6 +26,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://database:5432/familyhq
       SPRING_DATASOURCE_USERNAME: familyhq
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      FAMILY_HQ_SUBSCRIPTIONS_CURRENCY: ${CURRENCY:-USD}
     depends_on:
       database:
         condition: service_healthy

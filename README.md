@@ -59,6 +59,9 @@ To try notifications, open Reminders, press Turn on, then add a reminder for 1 m
 
 The Theme menu at the top changes how the app looks on that device.
 
+Subscriptions shows costs in US dollars. For another currency, add its code to `.env`, such
+as `CURRENCY=EUR`, and start the app again. This does not convert costs already entered.
+
 | To | Run |
 |---|---|
 | Stop the app and keep its data | `docker compose down` |
