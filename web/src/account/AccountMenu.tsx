@@ -1,7 +1,7 @@
 import { usePowerSync } from '@powersync/react'
-import { type SyntheticEvent, useCallback, useEffect, useState } from 'react'
-import type { Api } from '../api.ts'
-import type { Account } from './account.ts'
+import { type FormEvent, type SyntheticEvent, useCallback, useEffect, useState } from 'react'
+import { type Api, Refused } from '../api.ts'
+import { type Account, waitMessage } from './account.ts'
 
 /** Matches Devices.java. */
 type Device = {
@@ -49,18 +49,6 @@ export function AccountMenu({ api, account, onSignedOut }: Props) {
     if (event.currentTarget.open) void load()
   }
 
-  async function signOutOther(device: Device) {
-    const question = `Sign out “${device.name}”, used by ${device.personName}? Its copy of the data is erased, including changes it has not sent.`
-    if (!window.confirm(question)) return
-    try {
-      await api.post(`/api/devices/${device.id}/sign-out`)
-      setProblem('')
-      await load()
-    } catch {
-      setProblem('That device was not signed out. Check your connection and try again.')
-    }
-  }
-
   async function signOutThis() {
     const { waiting } = await database.get<{ waiting: number }>(
       'SELECT count(*) AS waiting FROM ps_crud',
@@ -103,17 +91,77 @@ export function AccountMenu({ api, account, onSignedOut }: Props) {
             {device.id === account.deviceId ? (
               <em>This device</em>
             ) : (
-              <button
-                type="button"
-                aria-label={`Sign out ${device.name}`}
-                onClick={() => signOutOther(device)}
-              >
-                Sign out
-              </button>
+              <SignOutOther api={api} device={device} onDone={load} />
             )}
           </li>
         ))}
       </ul>
     </details>
   )
+}
+
+/** Asks for the password first, so a stolen device cannot be used to sign out the others. */
+function SignOutOther({ api, device, onDone }: { api: Api; device: Device; onDone: () => void }) {
+  // What is being typed, or null when nobody has pressed Sign out.
+  const [password, setPassword] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+
+  function close() {
+    setPassword(null)
+    setProblem('')
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      await api.post(`/api/devices/${device.id}/sign-out`, { password })
+      close()
+      onDone()
+    } catch (error) {
+      setPassword('')
+      setProblem(problemFrom(error))
+    }
+    setBusy(false)
+  }
+
+  if (password === null) {
+    return (
+      <button type="button" aria-label={`Sign out ${device.name}`} onClick={() => setPassword('')}>
+        Sign out
+      </button>
+    )
+  }
+
+  return (
+    <form className="confirm" aria-label={`Sign out ${device.name}`} onSubmit={submit}>
+      <p>Its copy of the data is erased, including changes it has not sent.</p>
+      <label>
+        Your password
+        <input
+          autoFocus
+          type="password"
+          autoComplete="current-password"
+          required
+          maxLength={200}
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+      </label>
+      <button type="submit" disabled={busy}>
+        Sign out
+      </button>
+      <button type="button" onClick={close}>
+        Cancel
+      </button>
+      {problem && <p role="alert">{problem}</p>}
+    </form>
+  )
+}
+
+function problemFrom(error: unknown) {
+  if (error instanceof Refused && error.status === 403) return 'That is not your password.'
+  if (error instanceof Refused && error.status === 429) return waitMessage(error.retryAfterSeconds)
+  return 'That device was not signed out. Check your connection and try again.'
 }

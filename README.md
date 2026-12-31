@@ -38,7 +38,7 @@ It asks for a name and a password of at least 12 characters. Run it again with t
 name to replace a forgotten password, which also signs out all of that person's devices.
 
 Devices stay signed in. **If one is lost or stolen,** open the app on any other device,
-press "Signed in as", and sign the lost one out. See
+press "Signed in as", and sign the lost one out using your own password. See
 [decision 0005](docs/decisions/0005-accounts-and-privacy.md) for what that does.
 
 In Safari on the server computer, use the [HTTPS address](#use-it-on-other-devices).

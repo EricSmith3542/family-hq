@@ -6,6 +6,19 @@ export type Api = {
   post(path: string, body?: object): Promise<void>
 }
 
+/** The server answered, but refused. */
+export class Refused extends Error {
+  readonly status: number
+  /** How long to wait before trying again, when there is a limit. */
+  readonly retryAfterSeconds: number
+
+  constructor(path: string, response: Response) {
+    super(`${path} answered ${response.status}`)
+    this.status = response.status
+    this.retryAfterSeconds = Number(response.headers.get('Retry-After'))
+  }
+}
+
 export function apiFor(authenticator: Authenticator): Api {
   async function send(path: string, init: RequestInit, canRetry = true): Promise<Response> {
     const token = await authenticator.resolveCredentials({ abort: new AbortController().signal })
@@ -18,7 +31,7 @@ export function apiFor(authenticator: Authenticator): Api {
       authenticator.invalidateCredentials?.()
       return send(path, init, false)
     }
-    if (!response.ok) throw new Error(`${path} answered ${response.status}`)
+    if (!response.ok) throw new Refused(path, response)
     return response
   }
 

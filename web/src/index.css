@@ -201,6 +201,27 @@ small {
   box-sizing: border-box;
 }
 
+.account .items li {
+  flex-wrap: wrap;
+}
+
+.confirm {
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+}
+
+.confirm label,
+.confirm p {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+.confirm input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
+
 .account h2 {
   font-size: 1rem;
 }

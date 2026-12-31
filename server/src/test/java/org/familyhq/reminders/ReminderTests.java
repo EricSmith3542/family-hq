@@ -149,7 +149,8 @@ class ReminderTests {
 		reminders.sendDue();
 		assertThat(queued()).hasSize(1);
 
-		post("Sam", "/api/devices/" + browsers.get("Alex").deviceId + "/sign-out", Map.of()).expectStatus().isNoContent();
+		post("Sam", "/api/devices/" + browsers.get("Alex").deviceId + "/sign-out",
+				Map.of("password", TestPeople.PASSWORD)).expectStatus().isNoContent();
 		assertThat(devices()).isZero();
 		assertThat(queued()).isEmpty();
 	}

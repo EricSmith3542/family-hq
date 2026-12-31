@@ -86,9 +86,17 @@ test('signing out a lost device erases it within seconds', async ({ browser }) =
   await lost.add(milk)
   await expect(sam.item(milk)).toBeVisible()
 
-  sam.page.on('dialog', (dialog) => dialog.accept())
   await openMenu(sam.page)
   await sam.page.getByRole('button', { name: `Sign out ${lost.name}` }).click()
+  const confirm = sam.page.getByRole('form', { name: `Sign out ${lost.name}` })
+  await confirm.getByLabel('Your password').fill('not the password')
+  await confirm.getByRole('button', { name: 'Sign out' }).click()
+  await expect(confirm.getByRole('alert')).toHaveText('That is not your password.')
+  await expect(sam.sync).toHaveText('Up to date.')
+  await expect(lost.item(milk)).toBeVisible()
+
+  await confirm.getByLabel('Your password').fill(PASSWORD)
+  await confirm.getByRole('button', { name: 'Sign out' }).click()
 
   await expect(lost.page.getByRole('button', { name: 'Sign in' })).toBeVisible()
   await expect(lost.page.getByText(milk)).toHaveCount(0)

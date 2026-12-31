@@ -34,9 +34,11 @@ They can be added later without changing anything else here.
   cookie.
 - The key is exchanged for a token that lasts 10 minutes. Every request checks that
   the device is still signed in, so signing one out does not wait for that.
-- **Any signed-in person can sign out any device in the household.** If someone's only
-  phone is stolen, the other person can act at once. A thief could do the same to
-  others, but they can sign back in with their password and the thief cannot.
+- **Any signed-in person can sign out any device in the household, after entering their
+  own password.** If someone's only phone is stolen, the other person can act at once.
+  Whoever has the stolen phone cannot do the same without the password. Wrong tries count
+  towards the limit above, so the phone cannot be used to guess it either.
+- Signing out the device in your hand needs no password.
 
 What happens to a device that someone else signs out:
 

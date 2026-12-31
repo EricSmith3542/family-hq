@@ -17,7 +17,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.CookieValue;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -93,13 +92,6 @@ class SessionController {
 	ResponseEntity<Void> signOut(@AuthenticationPrincipal Jwt token) {
 		devices.signOut(SignedIn.from(token).deviceId());
 		return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, cookie("", Duration.ZERO)).build();
-	}
-
-	@ExceptionHandler
-	ResponseEntity<Void> mustWait(Accounts.MustWait ex) {
-		return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-				.header(HttpHeaders.RETRY_AFTER, Long.toString(ex.timeLeft().toSeconds()))
-				.build();
 	}
 
 	/**

@@ -52,16 +52,22 @@ class Accounts {
 	}
 
 	Optional<HouseholdMember> checkPassword(String name, String password) {
-		HouseholdMember member = find(name).orElse(null);
-		String hash = member == null ? null : startTry(member.id());
+		Optional<HouseholdMember> member = find(name);
+		boolean matches = checkPassword(member.map(HouseholdMember::id).orElse(null), password);
+		return matches ? member : Optional.empty();
+	}
+
+	/** Also used to confirm that a signed-in person is really the one holding the device. */
+	boolean checkPassword(UUID memberId, String password) {
+		String hash = memberId == null ? null : startTry(memberId);
 		boolean matches = ENCODER.matches(password, hash == null ? NOBODYS_HASH : hash);
 		if (hash == null || !matches) {
-			return Optional.empty();
+			return false;
 		}
 		jdbc.sql("UPDATE password SET failed_attempts = 0, locked_until = NULL WHERE member_id = ?")
-				.param(member.id())
+				.param(memberId)
 				.update();
-		return Optional.of(member);
+		return true;
 	}
 
 	/**

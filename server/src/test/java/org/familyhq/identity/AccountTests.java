@@ -20,6 +20,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.bcrypt.BCrypt;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 /** The rules in docs/decisions/0005-accounts-and-privacy.md. */
@@ -101,13 +102,47 @@ class AccountTests {
 		Browser kept = Browser.signIn(client, "Alex");
 		Browser sam = Browser.signIn(client, "Sam");
 
-		sam.post("/api/devices/" + lost.deviceId + "/sign-out", Map.of()).expectStatus().isNoContent();
+		signOut(sam, lost, TestPeople.PASSWORD).expectStatus().isNoContent();
 
 		// Its token has minutes left, but no longer works.
 		lost.get("/api/devices").expectStatus().isUnauthorized();
 		lost.post("/api/changes", Map.of("changes", java.util.List.of())).expectStatus().isUnauthorized();
 		lost.askForToken().expectStatus().isUnauthorized();
 		kept.get("/api/devices").expectStatus().isOk();
+	}
+
+	@Test
+	void signingOutAnotherDeviceNeedsYourOwnPassword() {
+		jdbc.sql("UPDATE password SET hash = ? WHERE member_id = ?")
+				.params(BCrypt.hashpw("only Sam knows this", BCrypt.gensalt(4)), TestPeople.SAM).update();
+		try {
+			Browser stolen = Browser.signIn(client, "Alex");
+			Browser other = Browser.signIn(client, "Alex");
+
+			signOut(stolen, other, "a wrong password").expectStatus().isForbidden();
+			signOut(stolen, other, "only Sam knows this").expectStatus().isForbidden();
+			stolen.post("/api/devices/" + other.deviceId + "/sign-out", Map.of()).expectStatus().isBadRequest();
+			other.get("/api/devices").expectStatus().isOk();
+			// A wrong password does not sign out the person who typed it either.
+			stolen.get("/api/devices").expectStatus().isOk();
+		}
+		finally {
+			jdbc.sql("UPDATE password SET hash = ? WHERE member_id = ?")
+					.params(BCrypt.hashpw(TestPeople.PASSWORD, BCrypt.gensalt(4)), TestPeople.SAM).update();
+		}
+	}
+
+	@Test
+	void aStolenDeviceCannotBeUsedToGuessThePassword() {
+		Browser stolen = Browser.signIn(client, "Alex");
+		Browser other = Browser.signIn(client, "Alex");
+		for (int attempt = 0; attempt < 10; attempt++) {
+			signOut(stolen, other, "a wrong password").expectStatus().isForbidden();
+		}
+
+		signOut(stolen, other, TestPeople.PASSWORD).expectStatus().isEqualTo(429).expectHeader().exists("Retry-After");
+		signIn("Alex", TestPeople.PASSWORD).expectStatus().isEqualTo(429);
+		other.get("/api/devices").expectStatus().isOk();
 	}
 
 	@Test
@@ -188,6 +223,10 @@ class AccountTests {
 		assertThatThrownBy(() -> accounts.setPassword(" ", "a good password")).hasMessageContaining("name");
 		assertThatThrownBy(() -> accounts.setPassword("Alex", "too short")).hasMessageContaining("at least 12");
 		assertThatThrownBy(() -> accounts.setPassword("Alex", "é".repeat(37))).hasMessageContaining("too long");
+	}
+
+	private static RestTestClient.ResponseSpec signOut(Browser from, Browser device, String password) {
+		return from.post("/api/devices/" + device.deviceId + "/sign-out", Map.of("password", password));
 	}
 
 	private RestTestClient.ResponseSpec signIn(String name, String password) {
