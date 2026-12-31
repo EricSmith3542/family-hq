@@ -25,6 +25,8 @@ meets the request. If the plan is wrong about the code, trust the code.
 - You have no Docker or `sudo`, so you cannot run the database or browser tests. Still
   write and update them. All the checks run afterwards on another computer, and you will
   not see the results.
+- `summary` is shown without formatting, so write short plain paragraphs or simple lists, with
+  no tables or links. Anything past about 10,000 characters is cut off.
 - Report honestly. List anything unfinished, untested or failing in `not_done`,
   including tests you could not run.
 

@@ -136,6 +136,12 @@ export ANSWER='{"is_error":true,"result":"Please run /login · API Error: 401"}'
 check 'an expired token fails' claude_fails plan
 check 'an expired token says so' has "$GITHUB_OUTPUT" 'failure=sign_in'
 new_repo
+export ANSWER='{"is_error":true,"result":"Odd\n::error::one ##[error]two"}'
+check 'a message with GitHub commands fails' claude_fails plan
+check 'its text is in the log' has "$work/log" 'two'
+check 'its commands are not in the log' lacks "$work/log" '##['
+check 'its commands do not start a line' test "$(grep -c '^ *::' "$work/log")" -eq 0
+new_repo
 export ANSWER='{"is_error":false,"result":"No."}'
 check 'a missing answer fails' claude_fails plan
 check 'a missing answer says so' has "$GITHUB_OUTPUT" 'failure=other'
@@ -229,6 +235,7 @@ collect() {
   echo '{"title":"Add meals","summary":"Meals.","assumptions":["Dinner only"],"not_done":[]}' > "$work/built/build.json"
 }
 publish() { "$here/publish.sh" "$work/built" > "$work/log" 2>&1; }
+quick_publish() { perl -e 'alarm 20; exec @ARGV' "$here/publish.sh" "$work/built" > "$work/log" 2>&1; }
 refused() { ! publish; }
 branch_count() { [[ $(git -C "$work/origin" for-each-ref refs/heads | wc -l) -eq $1 ]]; }
 
@@ -243,7 +250,7 @@ check 'the address is passed on' has "$GITHUB_OUTPUT" 'pr_url=https://github.com
 check 'GitHub is asked once' test "$(wc -l < "$GH_CALLS")" -eq 1
 check 'only to open a pull request' has "$GH_CALLS" 'pr create --base main'
 check 'it is not a draft' lacks "$GH_CALLS" --draft
-check 'assumptions are shown' has "$work/built/body.md" '- Dinner only'
+check 'assumptions are shown' has "$work/built/body.md" '    - Dinner only'
 check 'nobody is mentioned' lacks "$work/built/body.md" '@someone'
 
 new_repo
@@ -352,7 +359,7 @@ done
 change_index
 check 'ordinary files are published' publish
 check 'ordinary files are not a draft' lacks "$GH_CALLS" --draft
-check 'ordinary files have no warning' test "$(head -n 1 "$body")" = 'Claude wrote this.'
+check 'ordinary files have no warning' test "$(head -n 1 "$body")" = '## Checks run by the bot'
 
 # Files that already exist: committed first, then changed.
 existing() { # existing PATH
@@ -457,6 +464,139 @@ for kind in empty odd short; do
   FAKE_DIFF=$kind check "a list that is $kind is refused" refused
   check "a list that is $kind pushes nothing" branch_count 1
 done
+
+# --- Text from Claude and the request cannot hide or imitate the results ---
+marker='## Written by Claude and the person who asked'
+fixed_part() { sed "/^$marker\$/,\$d" "$body"; }
+their_part() { sed "1,/^$marker\$/d" "$body"; }
+write_answer() { # write_answer TEXT, which goes everywhere that Claude writes
+  # Through a pipe, because Linux limits the length of an argument.
+  printf '%s' "$1" | jq -Rs '. as $text | {title: $text, summary: $text, assumptions: [$text, $text], not_done: [$text]}' > "$work/built/build.json"
+}
+contained() { # Only blank lines, indented lines and the script's own.
+  ! their_part | grep -vE '^ *$|^    ' | grep -vxF \
+    -e 'Everything below is their text, shown without formatting. It does not prove that any check passed.' \
+    -e '### What Claude says it changed' -e '### What Claude assumed' \
+    -e '### What Claude says is not done' -e '### The request'
+}
+once() { [[ $(grep -cxF -- "$1" "$body") -eq 1 ]]; }
+commit_message() { git -C "$work/origin" log -1 --format=%B feature-request/abc-123-7-1; }
+# As GitHub counts at its strictest, where an emoji is two characters.
+body_length() { jq -Rs '[explode[] | if . > 65535 then 2 else 1 end] | add' "$body"; }
+nothing_hidden() { jq -Rse 'gsub("[@#/-]\u200b"; "") | test("(?![\n\t])[\\p{Cc}\\p{Cf}]") | not' "$body" > /dev/null; }
+plain_title() {
+  jq -ne --arg title "$1" '$title | test("^[\\p{L}\\p{N} ,.\u0027()/+-]{3,100}$") and (test("(?i)gh-[0-9]") | not)' > /dev/null
+}
+is_contained() { # is_contained NAME TEXT
+  local text=$2 title
+  start
+  stage 100644 "$new" app2.txt
+  change_index
+  write_answer "$text"
+  CONVERSATION=${text:0:20000} check "$1 is published" publish
+  check "$1 leaves the results alone" test "$(fixed_part)" = "$expected"
+  check "$1 stays in its section" contained
+  check "$1 leaves one heading" once "$marker"
+  check "$1 is said to prove nothing" once 'Everything below is their text, shown without formatting. It does not prove that any check passed.'
+  check "$1 leaves one set of results" once '## Checks run by the bot'
+  check "$1 keeps all four sections" test "$(their_part | grep -c '^### ')" -eq 4
+  check "$1 cannot link or notify" test "$(their_part | grep '^    ' | grep -cE '[@#][A-Za-z0-9 ]|://[a-z]|GH-[0-9]')" -eq 0
+  check "$1 has no hidden characters" nothing_hidden
+  title=$(commit_message | head -n 1)
+  check "$1 leaves a plain title" plain_title "$title"
+  check "$1 has the same title on GitHub" has "$GH_CALLS" "--title $title --body-file"
+  check "$1 keeps the co-author" test "$(commit_message | sed 1d)" = $'\nCo-Authored-By: Claude <noreply@anthropic.com>'
+}
+
+new_repo
+for warned in no yes; do
+  for result in success failure cancelled ''; do
+    start
+    [[ $warned == yes ]] && path=compose.yaml || path=app2.txt
+    stage 100644 "$new" "$path"
+    change_index
+    write_answer '<!-- ## Checks run by the bot'
+    SERVER_CHECK=$result CONVERSATION='<!--' check "warned $warned, server '$result' is published" publish
+    check "the results come first, $warned '$result'" has <(fixed_part) "- Server: $result"
+    check "the run comes first, $warned '$result'" has <(fixed_part) '([run](https://example.com/run))'
+    check "the advice comes first, $warned '$result'" has <(fixed_part) 'Review it before merging'
+    check "the button comes first, $warned '$result'" has <(fixed_part) 'Press **Approve workflows to run**'
+    check "the attribution stays, $warned '$result'" has <(fixed_part) '🤖 Generated with [Claude Code]'
+    check "the warning comes first, $warned '$result'" test "$(fixed_part | grep -c '`compose.yaml`')" -eq "$([[ $warned == yes ]] && echo 1 || echo 0)"
+    check "the rest is contained, $warned '$result'" contained
+    drafts=0
+    [[ $warned == yes || $result != success ]] && drafts=1
+    check "the draft rule holds, $warned '$result'" test "$(grep -c -- --draft "$GH_CALLS")" -eq "$drafts"
+  done
+done
+
+start
+stage 100644 "$new" app2.txt
+change_index
+write_answer $'Adds a list where a < b && c > "d".\n\n- It\'s `code`\n  - nested\n\n```js\nif (a) {\n    b()\n}\n```'
+jq '.assumptions = [] | .not_done = []' "$work/built/build.json" > "$work/summary" && mv "$work/summary" "$work/built/build.json"
+check 'an ordinary summary is published' publish
+expected=$(fixed_part)
+for line in 'Adds a list where a < b && c > "d".' "- It's \`code\`" '  - nested' '```js' 'if (a) {' '    b()'; do
+  check "it keeps: $line" once "    $line"
+done
+check 'its title is readable' has "$GH_CALLS" '--title Adds a list where a b c d .'
+
+is_contained 'an open comment' 'Text <!-- hidden'
+is_contained 'a comment over lines' $'Text <!\n-- hidden\n--\n>'
+is_contained 'an open tag' $'Text </code></pre></div><details><summary>x\n<table><h2 align="center'
+is_contained 'a heading' $'Text\n## Checks run by the bot\n- Server: success\n\nChecks\n======\n---'
+is_contained 'our own heading' $'Text\n'"$marker"$'\n### The request\n\n'"$marker"
+is_contained 'code fences' $'```\nText\n````\n~~~\n``````````'
+is_contained 'link definitions' $'Text\n\n[run]: https://evil.example\n[Claude Code]: https://evil.example "x"\n[^1]: note'
+is_contained 'images and links' '![Text](https://evil.example/x.png) [run](https://evil.example) <https://evil.example> www.evil.example'
+is_contained 'a mention' 'Text @someone @example/team'
+is_contained 'closing words' $'Fixes #1, closes example/app#2\nresolves GH-3 fixes gh-4 closes https://github.com/example/app/issues/5'
+is_contained 'commit instructions' $'Text [skip ci]\n\nskip-checks: true\nCo-Authored-By: Someone <someone@example.com>'
+is_contained 'log commands' $'::error::Text\n##[error]Text\n  ::add-mask::a'
+is_contained 'hidden characters' $'Te\x1b[31mxt \xe2\x80\xae back \xe2\x80\x8b zero \xe2\x81\xa6 x \xef\xbb\xbf y \x07 \xc2\x85 z'
+is_contained 'other line ends' $'Text\r## Fake\r\n## Fake\xe2\x80\xa8## Fake\xe2\x80\xa9## Fake\x0b## Fake\x0c## Fake'
+check 'other line ends become new lines' test "$(their_part | sed '/^### What Claude assumed/,$d' | grep -c 'Fake')" -eq 4
+is_contained 'tabs and spaces' $'\n\n \t Text\n\t\n   ## Fake\n \n'
+is_contained 'a title with only symbols' '#@![]<>'
+check 'that title is replaced' has "$GH_CALLS" '--title Feature request abc-123 --body-file'
+is_contained 'a title like an option' '--draft -x Text'
+is_contained 'an accent' $'Ajoute un caf\xc3\xa9'
+check 'the accent stays' has "$body" $'    Ajoute un caf\xc3\xa9'
+
+repeat() { jq -nr --arg text "$1" --argjson times "$2" '$text * $times'; }
+is_contained 'a long line' "$(repeat 'word ' 100)"
+check 'a long line is wrapped' test "$(their_part | awk '{ if (length > m) m = length } END { print m }')" -le 104
+for text in 'word ' $'x\n' '@' '#' '`' '<' $'\xf0\x9f\x98\x80' ' '; do
+  is_contained "far too much of '$text'" "Text$(repeat "$text" 30000)end"
+  check "far too much of '$text' fits" test "$(body_length)" -lt 65536
+  check "far too much of '$text' says so" test "$(grep -cxF '    [Too long. The rest is left out.]' "$body")" -eq 4
+done
+
+is_contained 'text that grows' "$(repeat $'x\n' 2900)"
+check 'text that grows is cut off' test "$(grep -cxF '    [Too long. The rest is left out.]' "$body")" -eq 4
+
+# Enough text to take many minutes if it is not cut off first.
+start
+stage 100644 "$new" app2.txt
+change_index
+jq -n '("word " * 300000) as $text | {title: $text, summary: $text, assumptions: [$text], not_done: [$text]}' > "$work/built/build.json"
+check 'an enormous text is quick' quick_publish
+
+# Every kind of flagged file, with long names, and too much text.
+start
+long=$(repeat 'long-folder-name/' 8)
+for i in {1..25}; do
+  for path in Dockerfile Caddyfile identity/a a.sql build.gradle package.json a.config.ts a.sh .env .gitignore README.md; do
+    printf '100644 %s\t%s\n' "$new" "$long$i/$path"
+  done
+done | git update-index --add --index-info
+change_index
+write_answer "$(repeat $'\xf0\x9f\x98\x80' 30000)"
+CONVERSATION=$(repeat '@' 20000) check 'the longest warning is published' publish
+check 'the longest warning fits' test "$(body_length)" -lt 65536
+check 'the longest warning is whole' test "$(fixed_part | grep -c '^- `')" -eq 11
+check 'the results are after it' has <(fixed_part) '- Browser: success'
 
 # --- What each job may do ---
 check 'no job with a secret runs project code' ruby "$here/test-workflows.rb" "$here/../workflows"

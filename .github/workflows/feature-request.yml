@@ -245,12 +245,13 @@ jobs:
           DETAIL: ${{ needs.plan.outputs.detail || needs.build.outputs.detail || needs.publish.outputs.detail }}
         run: |
           [[ -f plan/plan.json ]] || { mkdir -p plan; echo '{}' > plan/plan.json; }
+          # Not shown in the log, where GitHub could read parts of the text as commands.
           jq --arg ready "$READY" --arg pr "$PR_URL" --arg failure "$FAILURE" --arg detail "$DETAIL" '
             {title: (.title // null), plan: (.plan // null)} +
             if $pr != "" then {outcome: "pull_request", pullRequest: $pr}
             elif $ready == "false" then {outcome: "questions", questions: .questions}
             else {outcome: "failed", reason: $failure, detail: $detail} end
-          ' plan/plan.json | tee result.json
+          ' plan/plan.json > result.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: result

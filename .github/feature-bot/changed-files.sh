@@ -37,7 +37,7 @@ README* | has commands that people copy
 
 # Letters that cannot break out of the list in the pull request, or look like something else.
 plain() {
-  local name=${1//[^A-Za-z0-9 ._\/@+=,()-]/?}
+  local name=${1//[^A-Za-z0-9 ._\/+=,()-]/?}
   (( ${#name} <= 150 )) || name="${name:0:150}..."
   printf '%s' "$name"
 }
@@ -108,7 +108,8 @@ if (( ${#refusals[@]} > 0 )); then
   stop "The bot may not change ${refusals[0]}$more." protected_files
 fi
 
-# One line for each reason, so that many harmless files cannot bury an important one.
+# One line for each reason, so that many harmless files cannot bury an important one. Lines
+# are kept short, because GitHub limits the length of a pull request's description.
 seen='|'
 for reason in "${reasons[@]}"; do
   [[ -z $reason || $seen == *"|$reason|"* ]] && continue
@@ -116,13 +117,18 @@ for reason in "${reasons[@]}"; do
     printf '## Look at these files first\n\nThey can affect your computer or who sees your data. Some can do so before you merge.\n\n'
   seen+="$reason|"
   count=0
+  hidden=0
   line=
   for i in "${!names[@]}"; do
     [[ ${reasons[i]} == "$reason" ]] || continue
     count=$((count + 1))
-    (( count > 20 )) || line+="${line:+, }\`${names[i]}\`"
+    if (( count > 20 || ${#line} > 1000 )); then
+      hidden=$((hidden + 1))
+    else
+      line+="${line:+, }\`${names[i]}\`"
+    fi
   done
-  (( count <= 20 )) || line+=", and $((count - 20)) more"
+  (( hidden == 0 )) || line+=", and $hidden more"
   printf -- '- %s: %s\n' "$line" "$reason"
 done
 if [[ $seen != '|' ]]; then

@@ -50,6 +50,9 @@ jobs.each do |name, job|
   end
 end
 
+# GitHub reads commands in a log, so text that Claude wrote stays out of it.
+expect(jobs['report'].to_s !~ /\btee\b/, 'report must not show the result in the log.')
+
 # The results in the pull request come from GitHub's record of each step.
 results = %w[server web browser]
 expect(check['outputs'] == results.to_h { |id| [id, "${{ steps.#{id}.outcome }}"] }, 'The results must be step outcomes.')
