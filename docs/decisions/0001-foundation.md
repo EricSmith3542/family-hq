@@ -170,8 +170,8 @@ The feature is optional. Everything else works without it.
 ## Security rules
 
 - No public ports on the home machines. Being on the private network is not enough: each person also
-  signs in, preferably with a passkey.
-- Every record has an owner and is either private or shared. The server enforces
+  signs in. See [0005](0005-accounts-and-privacy.md).
+- Every record is shared unless the person who added it marks it private. The server enforces
   this for both sync and saves.
 - Google tokens are encrypted, kept on the server and never synced to devices.
 - Request the narrowest Google permissions that work. Email starts read-only.
