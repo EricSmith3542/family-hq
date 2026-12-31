@@ -35,6 +35,32 @@ class Accounts {
 		this.jdbc = jdbc;
 	}
 
+	/**
+	 * Where wrong passwords are counted. The two are separate, so that someone guessing on
+	 * the sign-in page cannot stop a signed-in person from signing out a lost device.
+	 */
+	private enum Counter {
+
+		/** One count for each name. */
+		SIGN_IN("password", "member_id", "hash"),
+
+		/** One count for each signed-in device, which checks its own person's password. */
+		DEVICE("device", "id", "(SELECT hash FROM password WHERE password.member_id = device.member_id)");
+
+		private final String table;
+
+		private final String idColumn;
+
+		private final String hash;
+
+		Counter(String table, String idColumn, String hash) {
+			this.table = table;
+			this.idColumn = idColumn;
+			this.hash = hash;
+		}
+
+	}
+
 	/** Too many wrong passwords. Even the right one is refused until the wait is over. */
 	static class MustWait extends RuntimeException {
 
@@ -53,41 +79,49 @@ class Accounts {
 
 	Optional<HouseholdMember> checkPassword(String name, String password) {
 		Optional<HouseholdMember> member = find(name);
-		boolean matches = checkPassword(member.map(HouseholdMember::id).orElse(null), password);
+		boolean matches = checkPassword(Counter.SIGN_IN, member.map(HouseholdMember::id).orElse(null), password);
 		return matches ? member : Optional.empty();
 	}
 
-	/** Also used to confirm that a signed-in person is really the one holding the device. */
-	boolean checkPassword(UUID memberId, String password) {
-		String hash = memberId == null ? null : startTry(memberId);
+	/** Confirms that a signed-in person is really the one holding the device. */
+	boolean confirmPassword(SignedIn device, String password) {
+		return checkPassword(Counter.DEVICE, device.deviceId(), password);
+	}
+
+	private boolean checkPassword(Counter counter, UUID id, String password) {
+		String hash = id == null ? null : startTry(counter, id);
 		boolean matches = ENCODER.matches(password, hash == null ? NOBODYS_HASH : hash);
 		if (hash == null || !matches) {
 			return false;
 		}
-		jdbc.sql("UPDATE password SET failed_attempts = 0, locked_until = NULL WHERE member_id = ?")
-				.param(memberId)
-				.update();
+		jdbc.sql("UPDATE %s SET failed_attempts = 0, locked_until = NULL WHERE %s = ?"
+				.formatted(counter.table, counter.idColumn)).param(id).update();
 		return true;
 	}
 
 	/**
 	 * Counts the try before checking it, so that sending many at once gains nothing.
-	 * Returns the stored hash, or null if this person has no password.
+	 * Returns the stored hash, or null if there is none to check against.
 	 */
-	private String startTry(UUID memberId) {
+	private String startTry(Counter counter, UUID id) {
 		Optional<String> hash = jdbc.sql("""
-				UPDATE password SET
+				UPDATE %s SET
 					failed_attempts = failed_attempts + 1,
 					locked_until = CASE WHEN failed_attempts + 1 >= :limit THEN
 						now() + make_interval(mins => least(15, 2 ^ least(failed_attempts + 1 - :limit, 4))::integer) END
-				WHERE member_id = :member AND (locked_until IS NULL OR locked_until <= now())
-				RETURNING hash
-				""").param("limit", TRIES_BEFORE_WAITING).param("member", memberId).query(String.class).optional();
+				WHERE %s = :id AND (locked_until IS NULL OR locked_until <= now())
+				RETURNING %s
+				""".formatted(counter.table, counter.idColumn, counter.hash))
+				.param("limit", TRIES_BEFORE_WAITING)
+				.param("id", id)
+				.query(String.class)
+				.optional();
 		if (hash.isPresent()) {
 			return hash.get();
 		}
-		jdbc.sql("SELECT ceil(extract(epoch FROM locked_until - now()))::bigint FROM password WHERE member_id = ?")
-				.param(memberId)
+		jdbc.sql("SELECT ceil(extract(epoch FROM locked_until - now()))::bigint FROM %s WHERE %s = ?"
+				.formatted(counter.table, counter.idColumn))
+				.param(id)
 				.query(Long.class)
 				.optional()
 				.ifPresent(seconds -> {

@@ -35,9 +35,16 @@ They can be added later without changing anything else here.
 - The key is exchanged for a token that lasts 10 minutes. Every request checks that
   the device is still signed in, so signing one out does not wait for that.
 - **Any signed-in person can sign out any device in the household, after entering their
-  own password.** If someone's only phone is stolen, the other person can act at once.
-  Whoever has the stolen phone cannot do the same without the password. Wrong tries count
-  towards the limit above, so the phone cannot be used to guess it either.
+  own password.** If someone's only phone is stolen, the other person can sign it out from
+  any device they are signed in on, even while their name must wait on the sign-in page.
+  Whoever has the stolen phone cannot do the same without the password.
+- Wrong passwords here have the same limit and waits as above, but are counted **for the
+  device they are typed on**. A stolen phone cannot be used to guess the password, and
+  its wrong tries do not make other devices or the sign-in page wait.
+- If the app refuses, or the password is forgotten, there are two other ways. Run the
+  account command on the server computer for the lost device's owner, which signs out
+  **all** of that person's devices. Or remove the lost device from Tailscale, so it can
+  no longer reach the app. Its copy of the data then stays on it, as when it is offline.
 - Signing out the device in your hand needs no password.
 
 What happens to a device that someone else signs out:
