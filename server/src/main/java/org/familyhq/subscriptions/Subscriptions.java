@@ -1,18 +1,26 @@
 package org.familyhq.subscriptions;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.familyhq.reminders.Reminders;
 import org.familyhq.subscriptions.SubscriptionsController.Details;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.SimplePropertyRowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -28,25 +36,49 @@ class Subscriptions {
 			FROM subscription s JOIN household_member m ON m.id = s.added_by
 			""";
 
+	private static final Logger log = LoggerFactory.getLogger(Subscriptions.class);
+
+	private static final RowMapper<Subscription> ROW = new SimplePropertyRowMapper<>(Subscription.class);
+
 	private final JdbcClient jdbc;
 
 	private final Reminders reminders;
 
-	Subscriptions(JdbcClient jdbc, Reminders reminders) {
+	private final TransactionTemplate transaction;
+
+	Subscriptions(JdbcClient jdbc, Reminders reminders, TransactionTemplate transaction) {
 		this.jdbc = jdbc;
 		this.reminders = reminders;
+		this.transaction = transaction;
 	}
 
+	/** Leaves out any that cannot be read, so that the rest can still be seen. */
 	List<Subscription> notCancelled(UUID memberId) {
 		return jdbc.sql(SELECT + "WHERE s.cancelled_at IS NULL AND (s.private_to IS NULL OR s.private_to = ?)")
 				.param(memberId)
-				.query(Subscription.class)
-				.list();
+				.query(Subscriptions::readOrNull)
+				.list()
+				.stream()
+				.filter(Objects::nonNull)
+				.toList();
 	}
 
+	private static Subscription readOrNull(ResultSet row, int number) throws SQLException {
+		try {
+			return ROW.mapRow(row, number);
+		}
+		catch (RuntimeException ex) {
+			log.warn("Could not read subscription {}: {}", row.getObject("id"), ex.getClass().getName());
+			return null;
+		}
+	}
+
+	/**
+	 * Sending the same one again has no effect. Refused if it was already added with other
+	 * details, or has been cancelled since, because nothing would be saved.
+	 */
 	@Transactional
 	public void add(UUID memberId, UUID id, Details details) {
-		// Sending the same one again has no effect.
 		boolean added = jdbc.sql("""
 				INSERT INTO subscription (id, name, cost, frequency, renewal_date, time_zone, remind_days_before,
 					private_to, added_by)
@@ -58,7 +90,26 @@ class Subscriptions {
 				.update() == 1;
 		if (added) {
 			planReminder(find(memberId, id));
+			return;
 		}
+		// Only their own is compared. A different answer about someone else's would reveal
+		// that a private one exists.
+		Optional<Subscription> own = jdbc.sql(SELECT + "WHERE s.id = ? AND s.added_by = ?")
+				.params(id, memberId)
+				.query(Subscription.class)
+				.optional();
+		if (own.isPresent() && (own.get().isCancelled() || !hasDetails(own.get(), details))) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT);
+		}
+	}
+
+	/** Compares the date that was entered, which stays the same when a renewal passes. */
+	private static boolean hasDetails(Subscription saved, Details details) {
+		return saved.name().equals(details.name().strip()) && saved.cost().compareTo(details.cost()) == 0
+				&& saved.frequency() == details.frequency() && saved.renewalDate().equals(details.renewalDate())
+				&& saved.timeZone().equals(details.timeZone())
+				&& Objects.equals(saved.remindDaysBefore(), details.remindDaysBefore())
+				&& saved.isPrivate() == details.isPrivate();
 	}
 
 	/**
@@ -106,17 +157,34 @@ class Subscriptions {
 		reminders.finishAbout(id);
 	}
 
-	/** Once a renewal has passed, its reminder is out of date and the next one is planned. */
-	@Transactional
+	/**
+	 * Once a renewal has passed, its reminder is out of date and the next one is planned.
+	 * Each has its own transaction, so that one that fails does not stop the others.
+	 */
 	@Scheduled(fixedDelayString = "${family-hq.subscriptions.check-every}")
 	public void planNextReminders() {
-		jdbc.sql(SELECT + "WHERE s.cancelled_at IS NULL AND s.remind_days_before IS NOT NULL FOR UPDATE OF s")
+		List<UUID> ids = jdbc.sql("SELECT id FROM subscription WHERE cancelled_at IS NULL AND remind_days_before IS NOT NULL")
+				.query(UUID.class)
+				.list();
+		for (UUID id : ids) {
+			try {
+				transaction.executeWithoutResult(status -> planNextReminder(id));
+			}
+			catch (RuntimeException ex) {
+				log.warn("Could not plan the next reminder for subscription {}: {}", id, ex.getClass().getName());
+			}
+		}
+	}
+
+	/** Checks again once it is locked, because it may have been edited or cancelled. */
+	private void planNextReminder(UUID id) {
+		jdbc.sql(SELECT + "WHERE s.id = ? AND s.cancelled_at IS NULL AND s.remind_days_before IS NOT NULL FOR UPDATE OF s")
+				.param(id)
 				.query(Subscription.class)
-				.list()
-				.stream()
+				.optional()
 				.filter(subscription -> subscription.needsNextReminder(Instant.now()))
-				.forEach(subscription -> {
-					reminders.finishSentAbout(subscription.id());
+				.ifPresent(subscription -> {
+					reminders.finishSentAbout(id);
 					planReminder(subscription);
 				});
 	}

@@ -1,7 +1,16 @@
 import { type FormEvent, useState } from 'react'
 import { type Api, Refused } from '../api.ts'
 import { PrivateOption } from '../PrivateOption.tsx'
-import { type Draft, detailsFrom, draftOf, FREQUENCIES, type Frequency, type Subscription } from './subscription.ts'
+import { AlreadySaved } from './AlreadySaved.tsx'
+import {
+  type Draft,
+  detailsFrom,
+  draftOf,
+  FREQUENCIES,
+  type Frequency,
+  type Overview,
+  type Subscription,
+} from './subscription.ts'
 
 type Props = {
   api: Api
@@ -16,10 +25,34 @@ export function SubscriptionForm({ api, subscription, onClose }: Props) {
   const [problem, setProblem] = useState('')
   const [saving, setSaving] = useState(false)
   // Stays the same when trying again, so that a lost answer cannot add it twice.
-  const [newId] = useState(() => crypto.randomUUID())
+  const [newId, setNewId] = useState(() => crypto.randomUUID())
+  const [alreadySaved, setAlreadySaved] = useState<{ currency: string; subscription: Subscription } | null>(null)
 
   function change(changes: Partial<Draft>) {
     setDraft((before) => ({ ...before, ...changes }))
+  }
+
+  /** Shows what an earlier try saved, when its answer was lost and the details were then changed. */
+  async function showAlreadySaved() {
+    try {
+      const { currency, subscriptions } = await api.get<Overview>('/api/subscriptions')
+      const saved = subscriptions.find(({ id }) => id === newId)
+      if (saved) return setAlreadySaved({ currency, subscription: saved })
+      startAgain('The first save had worked, but it is no longer in the list. Press Save to add it again.')
+    } catch {
+      setAlreadySaved(null)
+      setProblem(
+        'The first save had worked. What you changed after that was not saved. ' +
+          'Check your connection, then press Save to see what is saved.',
+      )
+    }
+  }
+
+  /** Back to what was typed, to add it as a new one. */
+  function startAgain(message: string) {
+    setNewId(crypto.randomUUID())
+    setAlreadySaved(null)
+    setProblem(message)
   }
 
   async function submit(event: FormEvent) {
@@ -38,14 +71,32 @@ export function SubscriptionForm({ api, subscription, onClose }: Props) {
         : api.post('/api/subscriptions', { id: newId, details }))
       onClose()
     } catch (error) {
-      // What was typed stays, so it can be sent again.
-      setProblem(
-        error instanceof Refused && error.status === 409
-          ? 'Not saved, because someone else just changed this. Go back to see their version first.'
-          : 'Not saved. Check your connection and try again.',
-      )
+      const refused = error instanceof Refused && error.status === 409
+      if (refused && !subscription) {
+        await showAlreadySaved()
+      } else {
+        // What was typed stays, so it can be sent again.
+        setProblem(
+          refused
+            ? 'Not saved, because someone else just changed this. Go back to see their version first.'
+            : 'Not saved. Check your connection and try again.',
+        )
+      }
       setSaving(false)
     }
+  }
+
+  if (alreadySaved) {
+    const { name } = alreadySaved.subscription
+    return (
+      <AlreadySaved
+        api={api}
+        {...alreadySaved}
+        onChanged={showAlreadySaved}
+        onCancelled={() => startAgain(`“${name}” is marked as cancelled. Check the details, then press Save to add it again.`)}
+        onClose={onClose}
+      />
+    )
   }
 
   return (

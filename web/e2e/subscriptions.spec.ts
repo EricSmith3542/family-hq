@@ -118,3 +118,37 @@ test('without a connection, what was typed stays', async ({ browser }) => {
   await alex.page.getByRole('button', { name: 'Save' }).click()
   await expect(row(alex.page, name)).toBeVisible()
 })
+
+test('after a lost reply, says what was saved instead of ignoring a change', async ({ browser }) => {
+  const name = unique('Lost')
+  const alex = await Device.open(browser, 'Alex', '/subscriptions')
+  // The server saves the first try, but the page never hears back.
+  let tries = 0
+  await alex.context.route('**/api/subscriptions', async (route) => {
+    if (route.request().method() !== 'POST' || ++tries > 1) return route.continue()
+    await route.fetch()
+    await route.abort()
+  })
+  await alex.page.getByRole('button', { name: 'Add subscription' }).click()
+  await alex.page.getByLabel('Name').fill(name)
+  await alex.page.getByLabel('Cost').fill('5')
+  await alex.page.getByLabel('Next renewal').fill(daysFromNow(20))
+  await alex.page.getByRole('button', { name: 'Save' }).click()
+  await expect(alex.page.getByRole('alert')).toContainText('Not saved')
+
+  await alex.page.getByLabel('Private').check()
+  await alex.page.getByRole('button', { name: 'Save' }).click()
+  await expect(alex.page.getByRole('alert')).toContainText('The first save had worked')
+  await expect(alex.page.getByText('Shared with everyone')).toBeVisible()
+
+  alex.page.on('dialog', (dialog) => dialog.accept())
+  await alex.page.getByRole('button', { name: 'Mark cancelled and add again' }).click()
+  await expect(alex.page.getByRole('alert')).toContainText('is marked as cancelled')
+  await alex.page.getByRole('button', { name: 'Save' }).click()
+  await expect(row(alex.page, name)).toHaveCount(1)
+  await expect(row(alex.page, name)).toContainText('Private')
+
+  const sam = await Device.open(browser, 'Sam', '/subscriptions')
+  await expect(sam.page.getByRole('button', { name: 'Add subscription' })).toBeVisible()
+  await expect(row(sam.page, name)).toHaveCount(0)
+})

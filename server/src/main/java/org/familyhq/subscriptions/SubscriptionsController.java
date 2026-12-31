@@ -11,6 +11,7 @@ import java.util.UUID;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
@@ -64,12 +65,16 @@ class SubscriptionsController {
 	 * What a person fills in.
 	 *
 	 * @param remindDaysBefore null for no reminder
+	 * @param isPrivate never assumed when missing, so that nothing is shared by mistake
 	 * @param timeZone the person's own
 	 */
 	record Details(@NotBlank @Size(max = 100) @Pattern(regexp = "[^\\x00]*") String name,
-			@NotNull @PositiveOrZero @Digits(integer = 8, fraction = 2) BigDecimal cost, @NotNull Frequency frequency,
-			@NotNull LocalDate renewalDate, @PositiveOrZero @Max(365) Integer remindDaysBefore, boolean isPrivate,
-			@NotNull ZoneId timeZone) {
+			@NotNull @PositiveOrZero @DecimalMax(MAX_COST) @Digits(integer = 8, fraction = 2) BigDecimal cost,
+			@NotNull Frequency frequency, @NotNull LocalDate renewalDate,
+			@PositiveOrZero @Max(365) Integer remindDaysBefore, @NotNull Boolean isPrivate, @NotNull ZoneId timeZone) {
+
+		/** Digits alone lets through a cost with an enormous exponent, such as 1E2147483647. */
+		private static final String MAX_COST = "99999999.99";
 
 		/** Catches typing mistakes, such as the year 20. */
 		@AssertTrue
