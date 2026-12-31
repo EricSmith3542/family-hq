@@ -1,0 +1,229 @@
+# Plans and builds a feature that someone asked for, then opens a pull request. It never
+# merges. See .github/feature-bot/README.md.
+#
+# Everything here is public, including the request.
+name: Feature request
+run-name: Feature request ${{ inputs.request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Letters, numbers and dashes
+        required: true
+      conversation:
+        description: The request, and any questions and answers so far
+        required: true
+      skip_questions:
+        description: Build it without asking anything
+        type: boolean
+        default: false
+
+permissions: {}
+
+# One at a time. Others wait their turn.
+concurrency:
+  group: feature-request
+  queue: max
+
+env:
+  CLAUDE_CODE_VERSION: 2.1.358
+  MODEL: ${{ vars.FEATURE_BOT_MODEL || 'sonnet' }}
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      ready: ${{ steps.decide.outputs.ready }}
+      failure: ${{ steps.claude.outputs.failure }}
+      detail: ${{ steps.claude.outputs.detail }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm install --global "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+      - name: Ask Claude for a plan
+        id: claude
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CONVERSATION: ${{ inputs.conversation }}
+          SKIP_QUESTIONS: ${{ inputs.skip_questions }}
+          TIME_LIMIT: 20m
+        run: |
+          {
+            printf '# The request\n\n%s\n' "$CONVERSATION"
+            if [[ $SKIP_QUESTIONS == true ]]; then
+              printf '\n# No questions\n\nThey chose to start without questions. Set enough_detail to true and list your assumptions in the plan.\n'
+            fi
+          } | .github/feature-bot/run-claude.sh plan "$RUNNER_TEMP/plan.json"
+      - name: Decide whether to build
+        id: decide
+        env:
+          SKIP_QUESTIONS: ${{ inputs.skip_questions }}
+        run: |
+          jq -r --arg skip "$SKIP_QUESTIONS" \
+            '"ready=\($skip == "true" or .enough_detail or (.questions | length) == 0)"' \
+            "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plan
+          path: ${{ runner.temp }}/plan.json
+
+  build:
+    name: Build
+    needs: plan
+    if: needs.plan.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    # Claude runs any command it likes here, so never allow writing.
+    permissions:
+      contents: read
+    outputs:
+      failure: ${{ steps.claude.outputs.failure || steps.patch.outputs.failure }}
+      detail: ${{ steps.claude.outputs.detail }}
+      server: ${{ steps.server.outcome }}
+      web: ${{ steps.web.outcome }}
+      browser: ${{ steps.browser.outcome }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: web
+      - run: echo "DB_PASSWORD=$(openssl rand -hex 24)" > .env
+      - run: npm install --global "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+      # Needed on Ubuntu to keep the Claude token away from the commands that Claude runs.
+      # Anthropic's own action does the same.
+      - name: Allow commands to be isolated
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plan
+          path: ${{ runner.temp }}/plan
+      - name: Ask Claude to build it
+        id: claude
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CONVERSATION: ${{ inputs.conversation }}
+          TIME_LIMIT: 90m
+        run: |
+          mkdir "$RUNNER_TEMP/built"
+          {
+            printf '# The request\n\n%s\n\n# The plan\n\n' "$CONVERSATION"
+            jq -r '.plan, (.questions[] | "- Not answered: \(.question) Assume: \(.assumption)")' "$RUNNER_TEMP/plan/plan.json"
+          } | .github/feature-bot/run-claude.sh build "$RUNNER_TEMP/built/build.json"
+      - name: Collect the change
+        id: patch
+        run: |
+          git add --all
+          git diff --cached --binary "$GITHUB_SHA" > "$RUNNER_TEMP/built/change.patch"
+          if [[ ! -s $RUNNER_TEMP/built/change.patch ]]; then
+            echo 'failure=no_changes' >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: built
+          path: ${{ runner.temp }}/built
+
+      # Checked here too, rather than relying on what Claude says. If one fails, the pull
+      # request is a draft that says so.
+      - name: Check the server
+        id: server
+        continue-on-error: true
+        timeout-minutes: 15
+        run: ./gradlew build
+        working-directory: server
+      - name: Check the web app
+        id: web
+        continue-on-error: true
+        timeout-minutes: 10
+        run: npm ci && npm run lint && npm test && npm run build
+        working-directory: web
+      - name: Check in a browser
+        id: browser
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          docker compose -p family-hq-test down -v
+          docker compose -f compose.yaml -f compose.test.yaml up --build --wait
+          cd web
+          npm run test:browser
+
+  publish:
+    name: Open a pull request
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The only job that can write. It runs one fixed script, and nothing Claude wrote.
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      pr_url: ${{ steps.publish.outputs.pr_url }}
+      failure: ${{ steps.publish.outputs.failure }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: built
+          path: ${{ runner.temp }}/built
+      - name: Open the pull request
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUEST_ID: ${{ inputs.request_id }}
+          CONVERSATION: ${{ inputs.conversation }}
+          RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SERVER_CHECK: ${{ needs.build.outputs.server }}
+          WEB_CHECK: ${{ needs.build.outputs.web }}
+          BROWSER_CHECK: ${{ needs.build.outputs.browser }}
+        run: .github/feature-bot/publish.sh "$RUNNER_TEMP/built"
+
+  # Always leaves one file, result.json, that says how it went. The app reads only that.
+  report:
+    name: Report
+    needs: [plan, build, publish]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.result == 'success'
+        with:
+          name: plan
+          path: plan
+      - env:
+          READY: ${{ needs.plan.outputs.ready }}
+          PR_URL: ${{ needs.publish.outputs.pr_url }}
+          FAILURE: ${{ needs.plan.outputs.failure || needs.build.outputs.failure || needs.publish.outputs.failure || 'other' }}
+          DETAIL: ${{ needs.plan.outputs.detail || needs.build.outputs.detail }}
+        run: |
+          [[ -f plan/plan.json ]] || { mkdir -p plan; echo '{}' > plan/plan.json; }
+          jq --arg ready "$READY" --arg pr "$PR_URL" --arg failure "$FAILURE" --arg detail "$DETAIL" '
+            {title: (.title // null), plan: (.plan // null)} +
+            if $pr != "" then {outcome: "pull_request", pullRequest: $pr}
+            elif $ready == "false" then {outcome: "questions", questions: .questions}
+            else {outcome: "failed", reason: $failure, detail: $detail} end
+          ' plan/plan.json | tee result.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: result
+          path: result.json
