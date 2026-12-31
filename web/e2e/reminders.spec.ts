@@ -168,3 +168,15 @@ test('opening the app from a notification can finish a reminder', async ({ brows
   await alex.page.goto(`/?reminder=${id}`)
   await expect(alex.page.getByText('This reminder is already finished.')).toBeVisible()
 })
+
+test('on a phone, the private option has a line of its own above the button', async ({ browser }) => {
+  const { page } = await Device.open(browser, 'Alex', '/reminders')
+  await page.setViewportSize({ width: 360, height: 800 })
+  const option = await page.locator('.add-reminder .private-option').boundingBox()
+  const checkbox = await page.getByLabel('Private, only I can see it').boundingBox()
+  const button = await page.getByRole('button', { name: 'Remind me' }).boundingBox()
+  expect(option!.y + option!.height).toBeLessThanOrEqual(button!.y)
+  // On one line, with the checkbox at its start.
+  expect(option!.height).toBeLessThan(40)
+  expect(checkbox!.x).toBeLessThan(option!.x + 10)
+})

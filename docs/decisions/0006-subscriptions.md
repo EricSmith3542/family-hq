@@ -28,5 +28,6 @@ It is kept in [pull request 3](https://github.com/EricSmith3542/family-hq/pull/3
 
 A year counts as 52 weeks, and a month as a twelfth of a year.
 
-Each reminder is an ordinary one, so it can be snoozed or finished in Reminders. Finishing
-it does not stop the ones for later renewals.
+Each reminder is an ordinary one, so it can be snoozed or finished in Reminders, where these
+have a section of their own that is closed at first. Finishing one does not stop the ones for
+later renewals.

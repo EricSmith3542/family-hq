@@ -126,7 +126,8 @@ class ReminderTests {
 		assertThat(queued()).hasSize(2);
 
 		browsers.get("Sam").get("/api/reminders").expectStatus().isOk().expectBody()
-				.jsonPath("$[0].addedBy").isEqualTo("Alex").jsonPath("$[0].isPrivate").isEqualTo(false);
+				.jsonPath("$[0].addedBy").isEqualTo("Alex").jsonPath("$[0].isPrivate").isEqualTo(false)
+				.jsonPath("$[0].isForSubscription").isEqualTo(false);
 		post("Sam", "/api/reminders/" + bins + "/done", Map.of()).expectStatus().isNoContent();
 		browsers.get("Alex").get("/api/reminders").expectBody().json("[]");
 	}
