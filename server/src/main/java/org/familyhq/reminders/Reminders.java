@@ -65,8 +65,10 @@ public class Reminders {
 	}
 
 	List<Reminder> notDone(UUID memberId) {
+		// Subscriptions are the only feature that adds reminders about something.
 		return jdbc.sql("""
-				SELECT r.id, r.title, r.due_at, r.private_to IS NOT NULL AS is_private, m.name AS added_by
+				SELECT r.id, r.title, r.due_at, r.private_to IS NOT NULL AS is_private, m.name AS added_by,
+					r.about IS NOT NULL AS is_for_subscription
 				FROM reminder r JOIN household_member m ON m.id = r.added_by
 				WHERE (r.private_to IS NULL OR r.private_to = ?) AND r.done_at IS NULL
 				ORDER BY r.due_at, r.id
