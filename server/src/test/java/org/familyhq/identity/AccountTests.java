@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
 import org.familyhq.TestDatabase;
@@ -141,8 +142,39 @@ class AccountTests {
 		}
 
 		signOut(stolen, other, TestPeople.PASSWORD).expectStatus().isEqualTo(429).expectHeader().exists("Retry-After");
-		signIn("Alex", TestPeople.PASSWORD).expectStatus().isEqualTo(429);
 		other.get("/api/devices").expectStatus().isOk();
+
+		// Only the stolen device has to wait.
+		signIn("Alex", TestPeople.PASSWORD).expectStatus().isOk();
+		signOut(stolen, other, TestPeople.PASSWORD).expectStatus().isEqualTo(429);
+		signOut(other, stolen, TestPeople.PASSWORD).expectStatus().isNoContent();
+	}
+
+	@Test
+	void aLostDeviceCanBeSignedOutWhileSigningInIsLocked() {
+		Browser lost = Browser.signIn(client, "Alex");
+		Browser sam = Browser.signIn(client, "Sam");
+		for (int attempt = 0; attempt < 10; attempt++) {
+			signIn("Sam", "the wrong password").expectStatus().isUnauthorized();
+		}
+
+		signOut(sam, lost, TestPeople.PASSWORD).expectStatus().isNoContent();
+
+		lost.get("/api/devices").expectStatus().isUnauthorized();
+		// Confirming the password there does not end the wait here.
+		signIn("Sam", TestPeople.PASSWORD).expectStatus().isEqualTo(429);
+	}
+
+	@Test
+	void theRightPasswordResetsTheDevicesCount() {
+		Browser sam = Browser.signIn(client, "Sam");
+		for (int round = 0; round < 2; round++) {
+			Browser lost = Browser.signIn(client, "Alex");
+			for (int attempt = 0; attempt < 9; attempt++) {
+				signOut(sam, lost, "a wrong password").expectStatus().isForbidden();
+			}
+			signOut(sam, lost, TestPeople.PASSWORD).expectStatus().isNoContent();
+		}
 	}
 
 	@Test
@@ -191,14 +223,22 @@ class AccountTests {
 
 	@Test
 	void sendingManyGuessesAtOnceDoesNotGetExtraTries() throws Exception {
+		assertThat(checkedOutOf25(() -> signIn("Alex", "the wrong password"), 401)).isEqualTo(10);
+
+		Browser stolen = Browser.signIn(client, "Sam");
+		assertThat(checkedOutOf25(() -> signOut(stolen, stolen, "a wrong password"), 403)).isEqualTo(10);
+	}
+
+	/** Sends 25 guesses at once and counts the replies saying that the password was wrong. */
+	private static int checkedOutOf25(Supplier<RestTestClient.ResponseSpec> request, int wrong) throws Exception {
 		try (var threads = Executors.newFixedThreadPool(25)) {
-			Callable<Integer> guess = () -> signIn("Alex", "the wrong password").returnResult().getStatus().value();
+			Callable<Integer> guess = () -> request.get().returnResult().getStatus().value();
 			var answers = threads.invokeAll(IntStream.range(0, 25).mapToObj(i -> guess).toList());
 			int checked = 0;
 			for (var answer : answers) {
-				checked += answer.get() == 401 ? 1 : 0;
+				checked += answer.get() == wrong ? 1 : 0;
 			}
-			assertThat(checked).isEqualTo(10);
+			return checked;
 		}
 	}
 

@@ -55,7 +55,7 @@ class DeviceController {
 	@PostMapping("/{id}/sign-out")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void signOut(@PathVariable UUID id, @Valid @RequestBody Confirmation request, @AuthenticationPrincipal Jwt token) {
-		if (!accounts.checkPassword(SignedIn.from(token).memberId(), request.password())) {
+		if (!accounts.confirmPassword(SignedIn.from(token), request.password())) {
 			// Not 401, which would tell the app that this device is no longer signed in.
 			throw new ResponseStatusException(HttpStatus.FORBIDDEN);
 		}
