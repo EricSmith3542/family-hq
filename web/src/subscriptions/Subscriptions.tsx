@@ -1,7 +1,6 @@
 import { useQuery } from '@powersync/react'
 import { useState } from 'react'
-import type { Account } from '../account/account.ts'
-import type { Api } from '../api.ts'
+import type { FeatureProps } from '../shell/feature.ts'
 import { EmailScan } from './EmailScan.tsx'
 import {
   FREQUENCY_LABELS,
@@ -18,7 +17,7 @@ type Action = 'confirm' | 'remove' | 'restore' | 'share'
  * What this person pays for, and what others have shared. The table comes from this
  * device's copy, so it can be seen offline. Changing it needs a connection.
  */
-export function Subscriptions({ api, account }: { api: Api; account: Account }) {
+export function Subscriptions({ api, account }: FeatureProps) {
   const { data, isLoading, error } = useQuery<Subscription>(
     `SELECT s.*, owner.name AS owner_name, remover.name AS removed_by_name
      FROM subscription s
@@ -66,8 +65,7 @@ export function Subscriptions({ api, account }: { api: Api; account: Account }) 
     .sort((a, b) => (a.renewal?.date ?? '9999').localeCompare(b.renewal?.date ?? '9999'))
 
   return (
-    <section aria-labelledby="subscriptions-heading">
-      <h2 id="subscriptions-heading">Subscriptions</h2>
+    <>
       <EmailScan api={api} />
       {error && <p role="alert">This device could not read the subscriptions.</p>}
       {failed && (
@@ -88,7 +86,7 @@ export function Subscriptions({ api, account }: { api: Api; account: Account }) 
                 <th>Next renewal</th>
                 <th>Last email</th>
                 <th>
-                  <span className="hidden">Actions</span>
+                  <span className="visually-hidden">Actions</span>
                 </th>
               </tr>
             </thead>
@@ -110,35 +108,37 @@ export function Subscriptions({ api, account }: { api: Api; account: Account }) 
                       {renewal?.estimated && <small>Estimated</small>}
                     </td>
                     <td>{formatDate(subscription.last_email_at.slice(0, 10))}</td>
-                    <td className="actions">
-                      {!subscription.confirmed_at && (
+                    <td>
+                      <div className="buttons">
+                        {!subscription.confirmed_at && (
+                          <button
+                            type="button"
+                            aria-label={`${subscription.name} looks right`}
+                            disabled={isWaiting(subscription)}
+                            onClick={() => act(subscription, 'confirm')}
+                          >
+                            Looks right
+                          </button>
+                        )}
+                        {subscription.private_to && (
+                          <button
+                            type="button"
+                            aria-label={`Share ${subscription.name}`}
+                            disabled={isWaiting(subscription)}
+                            onClick={() => share(subscription)}
+                          >
+                            Share
+                          </button>
+                        )}
                         <button
                           type="button"
-                          aria-label={`${subscription.name} looks right`}
+                          aria-label={`Remove ${subscription.name}`}
                           disabled={isWaiting(subscription)}
-                          onClick={() => act(subscription, 'confirm')}
+                          onClick={() => act(subscription, 'remove')}
                         >
-                          Looks right
+                          Remove
                         </button>
-                      )}
-                      {subscription.private_to && (
-                        <button
-                          type="button"
-                          aria-label={`Share ${subscription.name}`}
-                          disabled={isWaiting(subscription)}
-                          onClick={() => share(subscription)}
-                        >
-                          Share
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        aria-label={`Remove ${subscription.name}`}
-                        disabled={isWaiting(subscription)}
-                        onClick={() => act(subscription, 'remove')}
-                      >
-                        Remove
-                      </button>
+                      </div>
                     </td>
                   </tr>
                 )
@@ -181,6 +181,6 @@ export function Subscriptions({ api, account }: { api: Api; account: Account }) 
           </ul>
         </details>
       )}
-    </section>
+    </>
   )
 }

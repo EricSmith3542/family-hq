@@ -55,11 +55,13 @@ refuses, or you forgot your password, do one of these instead:
 
 See [decision 0005](docs/decisions/0005-accounts-and-privacy.md) for what signing out does.
 
-To try notifications, press Turn on under Reminders, then add a reminder for 1 minute.
+To try notifications, open Reminders, press Turn on, then add a reminder for 1 minute.
+
+The Theme menu at the top changes how the app looks on that device.
 
 ## Find subscriptions in email
 
-Optional. Under Subscriptions, "Scan now" has an AI look for subscriptions, and you can
+Optional. In Subscriptions, "Scan now" has an AI look for subscriptions, and you can
 choose a day and time for it to happen by itself. What it finds is private until you share
 it. [How it works](docs/decisions/0006-finding-subscriptions.md).
 
@@ -95,8 +97,8 @@ prototype, so connect only a test account:
    GOOGLE_TOKEN_KEY=64-random-hex-digits
    ```
 
-Start the app again after changing `.env`, then press Connect Gmail. The app works out its
-redirect address from `APP_DOMAIN`, so there is nothing else to set.
+Start the app again after changing `.env`, then open Subscriptions and press
+Connect Gmail. The app works out its redirect address from `APP_DOMAIN`, so there is nothing else to set.
 
 Scans pause while you are signed out on every device. Replacing your password does not
 disconnect Gmail. Press Disconnect for that.

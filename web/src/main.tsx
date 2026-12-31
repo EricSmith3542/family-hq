@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import './theme/themes.css'
 import { reloadWhenAccountChanges, savedAccount } from './account/account.ts'
 import { createAuthenticator, eraseDevice } from './account/session.ts'
 import { SignIn } from './account/SignIn.tsx'
@@ -8,9 +9,14 @@ import { apiFor } from './api.ts'
 import App from './App.tsx'
 import { returnFromGoogle } from './subscriptions/gmail.ts'
 import { connect, openDatabase } from './sync/database.ts'
+import { showTheme } from './theme/themes.ts'
 
 // First, because it takes a secret out of the address, even if nobody is signed in.
 returnFromGoogle()
+showTheme()
+// Some themes follow the device between light and dark.
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', showTheme)
+
 const root = createRoot(document.getElementById('root')!)
 const account = savedAccount()
 // Signing in or out reloads the page, so everything below belongs to one person.

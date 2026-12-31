@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Api } from '../api.ts'
 import type { Account } from '../account/account.ts'
-import { isOn, isSupported, NotAllowed, refresh, turnOff, turnOn } from './push.ts'
+import { isOn, isSupported, NotAllowed, turnOff, turnOn } from './push.ts'
 
 type Props = { api: Api; account: Account; hasReminders: boolean }
 
@@ -14,8 +14,7 @@ export function NotificationSetting({ api, account, hasReminders }: Props) {
   useEffect(() => {
     if (!isSupported()) return
     isOn(account).then(setOn, () => setOn(false))
-    refresh(api, account).catch((error) => console.warn('Could not refresh notifications', error))
-  }, [api, account])
+  }, [account])
 
   if (!isSupported()) {
     return (

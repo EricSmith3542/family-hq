@@ -8,7 +8,7 @@ test('coming back from Google takes the secret out of the address', () => {
 
   returnFromGoogle()
 
-  expect(window.location.pathname + window.location.search).toBe('/')
+  expect(window.location.pathname + window.location.search).toBe('/subscriptions')
   expect(takeGoogleAnswer()).toEqual({ code: 'c1', state: 's1' })
   expect(takeGoogleAnswer()).toBeNull()
 })

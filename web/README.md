@@ -43,6 +43,30 @@ In between, run `npm run test:browser` in this folder.
 - Other people's changes arrive from PowerSync, a separate service. What each person
   receives is set in `../sync/streams.yaml`.
 
+## Adding a feature
+
+Home shows one icon for each feature in `src/features.ts`, in that order.
+
+1. Give the feature its own folder in `src/`, with a `feature.tsx` that describes it.
+   Copy `src/status/feature.tsx`, the simplest one. `src/shell/feature.ts` explains each
+   part.
+2. Add it to the list in `src/features.ts`.
+
+It then has an icon, its own address, and a way back to Home.
+
+- **Icon:** either a line drawing with a color, which each theme styles, or your own
+  square picture. Put a PNG or SVG in `public/icons/` and use
+  `icon: { image: '/icons/meals.png' }`. Other file types are not kept for offline use.
+- **Address:** `id: 'meals'` becomes `/meals`. `/api`, `/sync`, `/actuator`, `/assets`,
+  `/icons` and `/gmail-connected` are taken.
+- **Leaving a screen closes it.** Anything that must keep going goes in `Everywhere`.
+
+## Themes
+
+`src/theme/themes.css` describes each theme, and `src/theme/themes.ts` lists them for the
+Theme menu. The first one is the default. Use the names set there, such as
+`var(--surface)`, rather than colors, so that a new screen fits every theme.
+
 ## Installing and offline use
 
 The app can be installed, and opens without a connection after the first visit. This

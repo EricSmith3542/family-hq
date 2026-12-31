@@ -1,20 +1,247 @@
 :root {
-  color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+  background: var(--page);
+  color: var(--text);
+  font-family: var(--font);
   line-height: 1.5;
 }
 
+/* Layout for every theme. Colors, fonts and shapes come from theme/themes.css. */
+
+body {
+  margin: 0;
+}
+
 main {
-  max-width: 24rem;
-  margin: 3rem auto;
-  padding: 0 1rem;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0 1rem 2rem;
+}
+
+h1,
+h2 {
+  font-family: var(--heading-font);
+  line-height: 1.2;
+}
+
+h1 {
+  margin: 0.5rem 0 0;
+  font-size: 2rem;
+}
+
+/* Signing in has no toolbar above the heading. */
+h1:first-child {
+  margin-top: 3rem;
+}
+
+/* Focused when a screen opens, so that screen readers say where you are. */
+h1:focus {
+  outline: none;
+}
+
+h2 {
+  font-size: 1.25rem;
+}
+
+a {
+  color: var(--link);
+}
+
+:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 2px;
+}
+
+/* Smaller text makes iPhones zoom in when typing. */
+input,
+select,
+button {
+  font: inherit;
+  font-size: 1rem;
+}
+
+input:not([type='checkbox']),
+select,
+button {
+  min-height: 2.75rem;
+  box-sizing: border-box;
+  padding: 0.375rem 0.75rem;
+  border: var(--border) solid var(--control-line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+button {
+  cursor: pointer;
+}
+
+button[type='submit'] {
+  border-color: var(--accent-line);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+input[type='checkbox'] {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  accent-color: var(--accent);
+}
+
+/* Stays in reach however long the screen is. */
+.toolbar {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -1rem;
+  padding: 0.5rem 1rem;
+  background: var(--page);
+}
+
+.home-link {
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+  min-height: 2.75rem;
+  padding-right: 0.75rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.home-link svg {
+  width: 1.5rem;
+}
+
+.home-link svg,
+.symbol svg {
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.theme-picker {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+p[aria-label='Sync'] {
+  margin: 0.25rem 0 1.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* As many columns as fit, and as many rows as there are features. */
+.home {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: 1.5rem 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home a {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: center;
+  max-width: 7rem;
+  margin: 0 auto;
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 0.8125rem;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  box-sizing: border-box;
+  border-radius: var(--icon-radius);
+  object-fit: cover;
+}
+
+.symbol {
+  background: var(--tint);
+  color: #fff;
+}
+
+.symbol svg {
+  width: 2.25rem;
+}
+
+.badge {
+  position: absolute;
+  top: -0.375rem;
+  left: calc(50% + 1.25rem);
+  min-width: 1.5rem;
+  height: 1.5rem;
+  box-sizing: border-box;
+  padding: 0 0.375rem;
+  border-radius: 1rem;
+  background: var(--badge);
+  color: var(--on-badge);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.5rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .screen {
+    animation: open 0.15s ease-out;
+  }
+
+  .home a:active .icon {
+    transform: scale(0.94);
+  }
+}
+
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
 }
 
 dl > div {
   display: flex;
   justify-content: space-between;
   padding: 0.75rem 0;
-  border-top: 1px solid light-dark(#ddd, #444);
+  border-top: 1px solid var(--line);
 }
 
 dd {
@@ -22,11 +249,11 @@ dd {
 }
 
 dd[data-status='working'] {
-  color: light-dark(#17692f, #7ddb95);
+  color: var(--good);
 }
 
 dd[data-status='not working'] {
-  color: light-dark(#b3261e, #ffb4ab);
+  color: var(--danger);
   font-weight: 600;
 }
 
@@ -50,13 +277,6 @@ form input {
   min-width: 0;
 }
 
-/* Smaller text makes iPhones zoom in when typing. */
-input,
-button {
-  font: inherit;
-  font-size: 1rem;
-}
-
 .items {
   padding: 0;
   list-style: none;
@@ -64,7 +284,22 @@ button {
 
 .items li {
   padding: 0.5rem 0;
-  border-top: 1px solid light-dark(#ddd, #444);
+  border-top: 1px solid var(--line);
+}
+
+/* When space is short, the buttons move below the title together. */
+.items li:has(.buttons) {
+  flex-wrap: wrap;
+}
+
+.items li:has(.buttons) label {
+  flex-basis: 11rem;
+}
+
+.buttons {
+  display: flex;
+  gap: 0.5rem;
+  margin-left: auto;
 }
 
 .items span {
@@ -78,15 +313,17 @@ button {
 .notice,
 .account {
   padding: 0.5rem 0.75rem;
-  border: 1px solid light-dark(#ddd, #444);
-  border-radius: 0.5rem;
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 
 .deleted {
   margin-top: 1rem;
   padding: 0.5rem 0.75rem;
-  border: 1px solid light-dark(#ddd, #444);
-  border-radius: 0.5rem;
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
 }
 
 .deleted p {
@@ -130,7 +367,7 @@ table {
 th,
 td {
   padding: 0.5rem 0.75rem 0.5rem 0;
-  border-bottom: 1px solid light-dark(#ddd, #444);
+  border-bottom: 1px solid var(--line);
   text-align: left;
   vertical-align: top;
 }
@@ -139,21 +376,12 @@ th small {
   font-weight: normal;
 }
 
-.actions {
+.table button {
   white-space: nowrap;
 }
 
-/* Hidden from view, but still read aloud. */
-.hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
 .warning {
-  color: light-dark(#b3261e, #ffb4ab);
+  color: var(--danger);
   font-weight: 600;
 }
 
@@ -172,6 +400,8 @@ th small {
   gap: 0.5rem;
   min-width: 0;
   margin: 0;
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
 }
 
 .add-reminder label {
@@ -201,6 +431,19 @@ th small {
 
 dialog {
   width: min(22rem, 90vw);
+  box-sizing: border-box;
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+dialog > button {
+  margin-right: 0.5rem;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
 }
 
 .choices {
@@ -209,8 +452,8 @@ dialog {
 
 small {
   display: block;
+  color: var(--muted);
   font-size: 0.8125rem;
-  opacity: 0.75;
 }
 
 .items li > span {
@@ -233,6 +476,7 @@ small {
 }
 
 .sign-in {
+  margin-top: 1.5rem;
   flex-direction: column;
   align-items: stretch;
 }
@@ -264,15 +508,14 @@ small {
   box-sizing: border-box;
 }
 
+.account {
+  margin-top: 3rem;
+}
+
 .account h2 {
   font-size: 1rem;
 }
 
 .account[open] summary {
   margin-bottom: 0.5rem;
-}
-
-select {
-  font: inherit;
-  font-size: 1rem;
 }

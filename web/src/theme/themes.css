@@ -1,0 +1,170 @@
+/*
+ * Each theme sets the same names, then adds its own touches. To add one, copy a block
+ * and list it in themes.ts. Fonts must already be on the device: the page loads nothing
+ * from other sites.
+ *
+ * On icons, --tint is the feature's own color.
+ */
+
+/* Calm and familiar. The only one that follows the device between light and dark. */
+[data-theme='harbor'] {
+  color-scheme: light dark;
+  --page: light-dark(#f3f6f9, #10161c);
+  --surface: light-dark(#fff, #1a222b);
+  --text: light-dark(#17212b, #e8edf2);
+  --muted: light-dark(#55636f, #9fb0bf);
+  --line: light-dark(#d5dde4, #33404c);
+  --control-line: light-dark(#7d8b97, #71818f);
+  --accent: light-dark(#1f5f8b, #7cc0ee);
+  --on-accent: light-dark(#fff, #0c1a26);
+  --accent-line: var(--accent);
+  --link: var(--accent);
+  --danger: light-dark(#b3261e, #ffb4ab);
+  --good: light-dark(#17692f, #7ddb95);
+  --badge: #c62828;
+  --on-badge: #fff;
+  --font: system-ui, sans-serif;
+  --heading-font: var(--font);
+  --border: 1px;
+  --radius: 0.5rem;
+  --icon-radius: 1rem;
+}
+
+/* Dark, with icons that glow. */
+[data-theme='midnight'] {
+  color-scheme: dark;
+  --page: #0d0b1f;
+  --surface: #1a1735;
+  --text: #ece9ff;
+  --muted: #aaa3d4;
+  --line: #37315f;
+  --control-line: #766db0;
+  --accent: #a78bfa;
+  --on-accent: #160f33;
+  --accent-line: var(--accent);
+  --link: #c4b5fd;
+  --danger: #ff9db0;
+  --good: #7ef0c5;
+  --badge: #ff7a93;
+  --on-badge: #2b0610;
+  --font: system-ui, sans-serif;
+  --heading-font: var(--font);
+  --border: 1px;
+  --radius: 0.875rem;
+  --icon-radius: 1.25rem;
+}
+
+[data-theme='midnight'] .symbol {
+  --glow: color-mix(in oklab, var(--tint), white 45%);
+  border: 1px solid color-mix(in oklab, var(--glow), transparent 50%);
+  background: color-mix(in oklab, var(--tint), #0d0b1f 72%);
+  box-shadow: 0 0 1.25rem color-mix(in oklab, var(--tint), transparent 45%);
+  color: var(--glow);
+}
+
+/* Soft greens and round shapes. */
+[data-theme='meadow'] {
+  color-scheme: light;
+  --page: #e9f1df;
+  --surface: #fbfdf6;
+  --text: #24331f;
+  --muted: #4f6247;
+  --line: #c3d3b4;
+  --control-line: #768a6b;
+  --accent: #3c7a3a;
+  --on-accent: #fff;
+  --accent-line: var(--accent);
+  --link: #2f662d;
+  --danger: #a63420;
+  --good: #2c6b2a;
+  --badge: #b5432d;
+  --on-badge: #fff;
+  --font: ui-rounded, 'Hiragino Maru Gothic ProN', Nunito, system-ui, sans-serif;
+  --heading-font: var(--font);
+  --border: 1px;
+  --radius: 1.375rem;
+  --icon-radius: 50%;
+}
+
+[data-theme='meadow'] .symbol {
+  background: color-mix(in oklab, var(--tint), white 78%);
+  color: color-mix(in oklab, var(--tint), black 15%);
+}
+
+/* Loud: thick outlines and solid shadows. */
+[data-theme='pop'] {
+  color-scheme: light;
+  --page: #ffd84d;
+  --surface: #fff;
+  --text: #111;
+  --muted: #4a4013;
+  --line: #111;
+  --control-line: #111;
+  --accent: #ff7aa2;
+  --on-accent: #111;
+  --accent-line: #111;
+  --link: #111;
+  --danger: #a8001c;
+  --good: #0b5d2a;
+  --badge: #111;
+  --on-badge: #fff;
+  --font: 'Avenir Next', 'Segoe UI', Roboto, system-ui, sans-serif;
+  --heading-font: 'Arial Black', 'Avenir Next', system-ui, sans-serif;
+  --border: 2px;
+  --radius: 0.25rem;
+  --icon-radius: 0.5rem;
+}
+
+[data-theme='pop'] :is(button, .symbol, .notice, .deleted, aside, dialog) {
+  box-shadow: 3px 3px 0 #111;
+}
+
+[data-theme='pop'] button:active {
+  box-shadow: none;
+  transform: translate(3px, 3px);
+}
+
+[data-theme='pop'] .symbol {
+  border: 2px solid #111;
+  background: color-mix(in oklab, var(--tint), white 45%);
+  color: #111;
+}
+
+/* Black on white, like a newspaper. Color is kept for problems. */
+[data-theme='paper'] {
+  color-scheme: light;
+  --page: #fbfaf7;
+  --surface: #fff;
+  --text: #1a1a1a;
+  --muted: #5f5b54;
+  --line: #c9c4b8;
+  --control-line: #1a1a1a;
+  --accent: #1a1a1a;
+  --on-accent: #fff;
+  --accent-line: var(--accent);
+  --link: #1a1a1a;
+  --danger: #a31515;
+  --good: #1a1a1a;
+  --badge: #a31515;
+  --on-badge: #fff;
+  --font: Georgia, 'Times New Roman', serif;
+  --heading-font: var(--font);
+  --border: 1px;
+  --radius: 0;
+  --icon-radius: 0;
+}
+
+[data-theme='paper'] h1 {
+  padding-bottom: 0.5rem;
+  border-bottom: 3px double currentcolor;
+}
+
+[data-theme='paper'] .symbol {
+  border: 1px solid currentcolor;
+  background: var(--surface);
+  color: var(--text);
+}
+
+[data-theme='paper'] .symbol svg {
+  stroke-width: 1.25;
+}

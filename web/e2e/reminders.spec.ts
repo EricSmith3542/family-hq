@@ -75,7 +75,7 @@ async function deliver(page: Page, content: string) {
 test('a due reminder is shown, and tapping it opens the snooze screen', async ({ browser }) => {
   const title = unique('Bins')
   const address = `https://fcm.googleapis.com/fcm/send/${unique('test').replace(' ', '-')}`
-  const alex = await Device.open(browser, 'Alex', (context) => fakePushAddress(context, address))
+  const alex = await Device.open(browser, 'Alex', '/reminders', (context) => fakePushAddress(context, address))
   const { page, context } = alex
   const worker = await serviceWorkerOf(context)
   await page.evaluate(() => navigator.serviceWorker.ready)
@@ -106,6 +106,11 @@ test('a due reminder is shown, and tapping it opens the snooze screen', async ({
     worker.evaluate(() => (globalThis as unknown as Recorded).shown.map((one) => one.title))
   await expect.poll(shown).toEqual([title])
 
+  // Tapped while something is being typed on another screen.
+  await alex.goHome()
+  await alex.icon('List').click()
+  await page.getByLabel('New item').fill('Half-typed')
+
   // Playwright cannot tap a real notification, so tell the service worker it happened.
   await worker.evaluate(() => {
     const scope = globalThis as unknown as Recorded & {
@@ -122,10 +127,13 @@ test('a due reminder is shown, and tapping it opens the snooze screen', async ({
   await expect(screen.getByRole('heading', { name: title })).toBeVisible()
   await screen.getByRole('button', { name: '1 hour' }).click()
   await expect(screen).toBeHidden()
+  await expect(page.getByLabel('New item')).toHaveValue('Half-typed')
 
   const minutesLeft = sql(`SELECT round(extract(epoch FROM due_at - now()) / 60) FROM reminder
     WHERE title = '${title}' AND notified_at IS NULL`)
   expect(minutesLeft).toBe('60')
+  await alex.goHome()
+  await alex.icon('Reminders').click()
   await page.getByRole('button', { name: 'Turn off' }).click()
   await expect(page.getByText('Notifications on this device are off.')).toBeVisible()
   expect(sql(`SELECT count(*) FROM push_subscription WHERE endpoint = '${address}'`)).toBe('0')
@@ -133,19 +141,24 @@ test('a due reminder is shown, and tapping it opens the snooze screen', async ({
 
 test('opening the app from a notification can finish a reminder', async ({ browser }) => {
   const title = unique('Bins')
-  const alex = await Device.open(browser, 'Alex')
+  const alex = await Device.open(browser, 'Alex', '/reminders')
   await alex.page.getByLabel('New reminder').fill(title)
   await alex.page.getByLabel('Minutes').fill('1')
   await alex.page.getByRole('button', { name: 'Remind me' }).click()
   await expect(alex.page.getByRole('button', { name: `Open ${title}` })).toBeVisible()
   const warning = alex.page.getByText('You will not be notified on this device.')
   await expect(warning).toBeVisible()
+  // Home warns about it too.
+  await alex.goHome()
+  await expect(alex.icon(/^Reminders.*notifications are off on this device/)).toBeVisible()
   const id = sql(`SELECT id FROM reminder WHERE title = '${title}'`)
 
   await alex.page.goto(`/?reminder=${id}`)
   await alex.page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
 
   await expect(alex.page.getByRole('dialog')).toBeHidden()
+  await alex.icon(/^Reminders/).click()
+  await expect(alex.page.getByLabel('New reminder')).toBeVisible()
   await expect(alex.page.getByText(title)).toHaveCount(0)
   await alex.page.reload()
   await expect(alex.sync).toHaveText('Up to date.')

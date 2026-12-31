@@ -14,7 +14,7 @@ test.beforeEach(() => {
 })
 
 async function openAndScan(browser: Browser) {
-  const alex = await Device.open(browser, 'Alex')
+  const alex = await Device.open(browser, 'Alex', '/subscriptions')
   await alex.page.getByRole('button', { name: 'Scan now' }).click()
   await expect(row(alex, 'Streamly')).toBeVisible()
   await expect(alex.page.getByRole('status', { name: 'Email scan' })).toContainText('found 3 new subscriptions')
@@ -48,8 +48,18 @@ test('scanning adds subscriptions with their cost, frequency and renewal date', 
   await expect(row(alex, 'Streamly')).toContainText('$15.99')
 })
 
+test('unchecked subscriptions are counted on the icon', async ({ browser }) => {
+  const alex = await openAndScan(browser)
+  await alex.goHome()
+  await alex.icon(/^Subscriptions.*2 to check$/).click()
+  await alex.page.getByRole('button', { name: 'Streamly looks right' }).click()
+  await expect(row(alex, 'Streamly')).not.toContainText('Not checked yet')
+  await alex.goHome()
+  await expect(alex.icon(/^Subscriptions.*1 to check$/)).toBeVisible()
+})
+
 test('a schedule is saved, and a scan starts by itself when it is due', async ({ browser }) => {
-  const alex = await Device.open(browser, 'Alex')
+  const alex = await Device.open(browser, 'Alex', '/subscriptions')
   await alex.page.getByLabel('Scan email').selectOption('every week')
   await alex.page.getByLabel('Day', { exact: true }).selectOption('Saturday')
   await alex.page.getByLabel('Time', { exact: true }).fill('09:30')
@@ -74,7 +84,7 @@ async function share(device: Device, name: string) {
 
 test('a subscription never reaches the other person until it is shared', async ({ browser }) => {
   const alex = await openAndScan(browser)
-  const sam = await Device.open(browser, 'Sam')
+  const sam = await Device.open(browser, 'Sam', '/subscriptions')
   await expect(row(alex, 'Streamly')).toContainText('Private')
 
   await share(alex, 'Streamly')
@@ -89,7 +99,7 @@ test('a subscription never reaches the other person until it is shared', async (
 
 test('a private one stays hidden when it is removed and restored', async ({ browser }) => {
   const alex = await openAndScan(browser)
-  const sam = await Device.open(browser, 'Sam')
+  const sam = await Device.open(browser, 'Sam', '/subscriptions')
   await share(alex, 'The Slow Gardener')
   await expect(row(sam, 'The Slow Gardener')).toBeVisible()
 
@@ -105,7 +115,7 @@ test('a private one stays hidden when it is removed and restored', async ({ brow
 
 test('a signed-out device is erased and gets no more subscriptions', async ({ browser }) => {
   const alex = await openAndScan(browser)
-  const lost = await Device.open(browser, 'Alex')
+  const lost = await Device.open(browser, 'Alex', '/subscriptions')
   await expect(row(lost, 'Streamly')).toBeVisible()
   expect(await storedOnDevice(lost.page)).toContain('Streamly')
   const token = await lost.page.evaluate(async () => {
@@ -131,7 +141,7 @@ test('a signed-out device is erased and gets no more subscriptions', async ({ br
 test('Gmail can be connected, and the person comes back still signed in', async ({ browser }) => {
   // Stands in for Google's page, on another website as the real one is.
   let asked = new URL('https://google.example')
-  const alex = await Device.open(browser, 'Alex', async (context) => {
+  const alex = await Device.open(browser, 'Alex', '/subscriptions', async (context) => {
     await context.route('https://google.example/**', (route) => {
       asked = new URL(route.request().url())
       const back = `${asked.searchParams.get('redirect_uri')}?code=c1&state=${asked.searchParams.get('state')}`
@@ -144,7 +154,16 @@ test('Gmail can be connected, and the person comes back still signed in', async 
 
   await expect(alex.page.getByText('Reads alex@example.com.')).toBeVisible()
   expect(asked.searchParams.get('redirect_uri')).toBe('http://127.0.0.1:8001/gmail-connected')
-  await expect(alex.page).toHaveURL('http://127.0.0.1:8001/')
+  await expect(alex.heading('Subscriptions')).toBeVisible()
+  // Google's answer is a secret, so going back must not find it either.
+  await expect(alex.page).toHaveURL('/subscriptions')
+  await alex.goHome()
+  await alex.page.goBack()
+  await expect(alex.page).toHaveURL('/subscriptions')
+  await expect(alex.page.getByText('Reads alex@example.com.')).toBeVisible()
+  await alex.page.goBack()
+  await expect(alex.page).toHaveURL(/^https:\/\/google\.example\//)
+  await alex.page.goForward()
   await expect(alex.sync).toHaveText('Up to date.')
 
   await alex.page.getByRole('button', { name: 'Disconnect' }).click()
@@ -154,7 +173,7 @@ test('Gmail can be connected, and the person comes back still signed in', async 
 test('one that was removed says by whom, and can be restored', async ({ browser }) => {
   const alex = await openAndScan(browser)
   // Without shared workers, syncing happens in the page, where this test can stop it.
-  const sam = await Device.open(browser, 'Sam', (context) =>
+  const sam = await Device.open(browser, 'Sam', '/subscriptions', (context) =>
     context.addInitScript(() => Reflect.deleteProperty(window, 'SharedWorker')).then(() => {}),
   )
   await share(alex, 'Streamly')
