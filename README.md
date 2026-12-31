@@ -30,7 +30,9 @@ There is no real sign-in yet. You are Alex, a made-up person. Open
 <http://127.0.0.1:8000/?as=sam> in a second window to be Sam, and tick "Pretend to be
 offline" to see what happens when two people change the same thing.
 
-To try notifications, press Turn on under Reminders, then add a reminder for 1 minute.
+To try notifications, open Reminders, press Turn on, then add a reminder for 1 minute.
+
+The Theme menu at the top changes how the app looks on that device.
 
 | To | Run |
 |---|---|
