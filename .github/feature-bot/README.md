@@ -7,7 +7,8 @@ then, start it by hand.
 2. **Build.** Claude makes the change. It has no Docker, so it cannot run the database or
    browser tests itself.
 3. **Check.** Another computer runs the server, web and browser checks on the change.
-4. **Open a pull request.** It is a draft if any check failed or did not finish.
+4. **Open a pull request.** It is a draft if any check failed or did not finish, or if it
+   changes a file that [needs a closer look](#before-you-run-a-branch).
 
 **Everything is public,** including the request, questions and plan.
 
@@ -20,6 +21,23 @@ then, start it by hand.
   the "Protect main" rules require them.
 
 Keep all three when changing the bot, and leave auto-merge off for the repository.
+
+## Before you run a branch
+
+**Read the diff before running the bot's branch, including as a preview.** Starting, building
+or testing it runs its code on your computer, and opening it can too. Nothing has to be
+merged first.
+
+`changed-files.sh` has the full lists, and checks the files that really changed:
+
+- **Refused, so no pull request is opened:** `.github/`, files that Claude Code and other AI
+  tools load, editor settings, `.gitattributes`, `.gitmodules`, `.jar` files, links to other
+  places, and names with hidden characters.
+- **Listed at the top of the pull request, which is then always a draft:** Docker, Caddy,
+  sync, sign-in, server settings, database, build, package and test settings, scripts, `.env`
+  files, `.gitignore`, README files, programs, and names with unusual letters.
+
+No list can cover everything: the app's ordinary code and tests also run on your computer.
 
 ## Who can read the Claude token
 
