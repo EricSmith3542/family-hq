@@ -17,11 +17,11 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Prototype reminders, to test notifications on every device. They need a connection.
  * Offline use, repeats and presets come with the real reminders feature. Reminders are
- * shared unless marked private. Every method takes the person, and only ever touches
- * reminders that person can see.
+ * shared unless marked private. Methods that take a person only ever touch reminders that
+ * person can see. The public ones are for other features, which check that themselves.
  */
 @Service
-class Reminders {
+public class Reminders {
 
 	private final JdbcClient jdbc;
 
@@ -40,9 +40,35 @@ class Reminders {
 				.update();
 	}
 
+	/**
+	 * Adds a reminder for another feature.
+	 *
+	 * @param about the id of what it is about, used to find it again
+	 * @param dueAt sent at once if this has passed
+	 */
+	public void addAbout(UUID about, UUID memberId, String title, Instant dueAt, boolean isPrivate) {
+		UUID id = UUID.randomUUID();
+		add(memberId, id, title, dueAt, isPrivate);
+		jdbc.sql("UPDATE reminder SET about = ? WHERE id = ?").params(about, id).update();
+	}
+
+	/** Finishes every reminder about something. */
+	public void finishAbout(UUID about) {
+		jdbc.sql("UPDATE reminder SET done_at = now() WHERE about = ? AND done_at IS NULL").param(about).update();
+	}
+
+	/** The same, but leaves those still to be sent, such as one that someone snoozed. */
+	public void finishSentAbout(UUID about) {
+		jdbc.sql("UPDATE reminder SET done_at = now() WHERE about = ? AND done_at IS NULL AND notified_at IS NOT NULL")
+				.param(about)
+				.update();
+	}
+
 	List<Reminder> notDone(UUID memberId) {
+		// Subscriptions are the only feature that adds reminders about something.
 		return jdbc.sql("""
-				SELECT r.id, r.title, r.due_at, r.private_to IS NOT NULL AS is_private, m.name AS added_by
+				SELECT r.id, r.title, r.due_at, r.private_to IS NOT NULL AS is_private, m.name AS added_by,
+					r.about IS NOT NULL AS is_for_subscription
 				FROM reminder r JOIN household_member m ON m.id = r.added_by
 				WHERE (r.private_to IS NULL OR r.private_to = ?) AND r.done_at IS NULL
 				ORDER BY r.due_at, r.id
