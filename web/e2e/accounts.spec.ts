@@ -225,3 +225,12 @@ async function listenToSync(token: string) {
   })().catch(() => {}) // Ends when stopped.
   return { received: () => text, stop: () => abort.abort() }
 }
+
+test('a new device appears in the open list by itself', async ({ browser }) => {
+  const first = await Device.open(browser, 'Alex')
+  await openMenu(first.page)
+  await expect(first.page.getByText('This device', { exact: true })).toBeVisible()
+
+  const second = await Device.open(browser, 'Alex')
+  await expect(first.page.getByText(second.name)).toBeVisible()
+})
