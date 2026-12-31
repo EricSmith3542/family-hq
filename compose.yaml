@@ -26,9 +26,6 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://database:5432/familyhq
       SPRING_DATASOURCE_USERNAME: familyhq
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
-      # Prototype only: anyone who can open the app can act as Alex or Sam, with no
-      # password. Remove this before the app holds anything real.
-      FAMILY_HQ_MADE_UP_PEOPLE: "true"
     depends_on:
       database:
         condition: service_healthy

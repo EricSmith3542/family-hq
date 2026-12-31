@@ -9,6 +9,4 @@ public interface HouseholdMembers extends Repository<HouseholdMember, UUID> {
 
 	Optional<HouseholdMember> findById(UUID id);
 
-	Optional<HouseholdMember> findByName(String name);
-
 }

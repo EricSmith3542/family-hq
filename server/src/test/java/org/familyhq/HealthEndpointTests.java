@@ -41,10 +41,4 @@ class HealthEndpointTests {
 				.expectStatus().isUnauthorized();
 	}
 
-	@Test
-	void madeUpPeopleAreOffUnlessAskedFor() {
-		client.post().uri("/api/made-up-people/token?name=Alex").exchange()
-				.expectStatus().isNotFound();
-	}
-
 }

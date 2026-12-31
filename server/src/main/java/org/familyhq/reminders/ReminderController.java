@@ -13,6 +13,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+import org.familyhq.identity.SignedIn;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -39,7 +40,7 @@ class ReminderController {
 
 	/** Seconds from now, so a device with a wrong clock still gets it at the right time. */
 	record NewReminder(@NotNull UUID id, @NotBlank @Size(max = 200) @Pattern(regexp = "[^\\x00]*") String title,
-			@Min(1) @Max(MINUTES_IN_A_YEAR * 60) int inSeconds) {
+			@Min(1) @Max(MINUTES_IN_A_YEAR * 60) int inSeconds, boolean isPrivate) {
 	}
 
 	record Snooze(@Min(1) @Max(MINUTES_IN_A_YEAR) int minutes) {
@@ -54,7 +55,7 @@ class ReminderController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void add(@Valid @RequestBody NewReminder request, @AuthenticationPrincipal Jwt token) {
 		Instant dueAt = Instant.now().plus(Duration.ofSeconds(request.inSeconds()));
-		reminders.add(memberId(token), new Reminder(request.id(), request.title().strip(), dueAt));
+		reminders.add(memberId(token), request.id(), request.title().strip(), dueAt, request.isPrivate());
 	}
 
 	@PostMapping("/{id}/snooze")
@@ -69,7 +70,7 @@ class ReminderController {
 		requireFound(reminders.markDone(memberId(token), id));
 	}
 
-	/** Someone else's reminder looks the same as one that does not exist. */
+	/** Someone else's private reminder looks the same as one that does not exist. */
 	private static void requireFound(boolean found) {
 		if (!found) {
 			throw new ResponseStatusException(HttpStatus.NOT_FOUND);
@@ -77,7 +78,7 @@ class ReminderController {
 	}
 
 	private static UUID memberId(Jwt token) {
-		return UUID.fromString(token.getSubject());
+		return SignedIn.from(token).memberId();
 	}
 
 }
