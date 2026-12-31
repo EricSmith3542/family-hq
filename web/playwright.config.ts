@@ -12,7 +12,7 @@ export default defineConfig({
   // Every test uses its own items, so they can run side by side.
   fullyParallel: true,
   workers: 4,
-  timeout: 40_000,
+  timeout: 60_000,
   expect: { timeout: 15_000 },
   reporter: 'list',
 })

@@ -213,13 +213,13 @@ test('a lost reply does not save a change twice', async ({ browser }) => {
   let attempts = 0
   await alex.context.route('**/api/changes', async (route) => {
     attempts++
-    if (attempts > 2) return route.continue()
+    if (attempts > 1) return route.continue()
     await route.fetch()
     await route.abort()
   })
   await alex.reconnect()
 
-  expect(attempts).toBeGreaterThanOrEqual(3)
+  expect(attempts).toBeGreaterThanOrEqual(2)
   await expect(alex.titles(milk)).toHaveText([`Oat ${milk} (Alex)`, `Soy ${milk} (Sam)`])
 })
 

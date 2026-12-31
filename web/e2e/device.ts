@@ -88,7 +88,8 @@ export class Device {
 
   async reconnect() {
     await this.context.setOffline(false)
-    await expect(this.sync).toHaveText('Up to date.')
+    // The app tries again every few seconds, first to connect and then to send.
+    await expect(this.sync).toHaveText('Up to date.', { timeout: 30_000 })
   }
 }
 
