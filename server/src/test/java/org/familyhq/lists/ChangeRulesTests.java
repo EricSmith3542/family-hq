@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 import org.familyhq.TestDatabase;
+import org.familyhq.TestPeople;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,13 +20,13 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /** The rules in docs/decisions/0004-keep-data-someone-still-uses.md. */
-@SpringBootTest(properties = "family-hq.made-up-people=true")
-@Import(TestDatabase.class)
+@SpringBootTest
+@Import({ TestDatabase.class, TestPeople.class })
 class ChangeRulesTests {
 
-	private static final UUID ALEX_ID = UUID.fromString("00000000-0000-4000-8000-00000000000a");
+	private static final UUID ALEX_ID = TestPeople.ALEX;
 
-	private static final UUID SAM_ID = UUID.fromString("00000000-0000-4000-8000-00000000000b");
+	private static final UUID SAM_ID = TestPeople.SAM;
 
 	private final Editor alex = new Editor(ALEX_ID, UUID.randomUUID());
 
@@ -329,6 +331,97 @@ class ChangeRulesTests {
 		}
 	}
 
+	@Test
+	void aNewItemIsSharedUnlessMarkedPrivate() {
+		UUID gift = createPrivate("Gift");
+
+		assertThat(privateTo(milk)).isEmpty();
+		assertThat(privateTo(gift)).contains(ALEX_ID);
+	}
+
+	@Test
+	void nobodyElseCanChangeDeleteRestoreOrShareAPrivateItem() {
+		UUID gift = createPrivate("Gift");
+
+		save(sam, rename(gift, 1, "Seen"));
+		save(sam, delete(gift, 1));
+		save(sam, share(gift, 1, "Gift"));
+		assertThat(titleOf(gift)).isEqualTo("Gift");
+		assertThat(privateTo(gift)).contains(ALEX_ID);
+
+		save(alex, delete(gift, 1));
+		save(sam, restore(gift, 2, "Gift", false));
+		assertThat(isDeleted(gift)).isTrue();
+		assertThat(noticesFor(SAM_ID)).hasSize(4)
+				.allSatisfy(notice -> assertThat(notice).startsWith("REJECTED").doesNotContain("Gift"));
+	}
+
+	@Test
+	void nobodyIsToldThatAPrivateItemWasDeleted() {
+		save(alex, delete(createPrivate("Gift"), 1));
+
+		assertThat(noticesFor(SAM_ID)).isEmpty();
+	}
+
+	@Test
+	void anItemBroughtBackFromADevicesCopyStaysPrivate() {
+		UUID gift = UUID.randomUUID();
+		save(alex, new Change(UUID.randomUUID(), Change.Type.EDIT, gift, 3, "Gift", null, null, null,
+				new Change.FullItem("Gift", false, true)));
+
+		assertThat(privateTo(gift)).contains(ALEX_ID);
+	}
+
+	@Test
+	void theOwnerCanShareAPrivateItem() {
+		UUID gift = createPrivate("Gift");
+		save(alex, share(gift, 1, "Gift"));
+		assertThat(privateTo(gift)).isEmpty();
+
+		save(sam, rename(gift, versionOf(gift), "Present"));
+		assertThat(titleOf(gift)).isEqualTo("Present");
+	}
+
+	@Test
+	void sharingCountsAsUsingAnItem() {
+		UUID gift = createPrivate("Gift");
+		save(alex, share(gift, 1, "Gift"));
+		save(alexSecondDevice, delete(gift, 1));
+
+		assertThat(isDeleted(gift)).isFalse();
+	}
+
+	@Test
+	void anItemRemembersWhoAddedItAndWhoChangedItLast() {
+		save(sam, tick(milk, 1, "Milk"));
+
+		assertThat(jdbc.sql("SELECT added_by FROM list_item WHERE id = ?").param(milk).query(UUID.class).single())
+				.isEqualTo(ALEX_ID);
+		assertThat(jdbc.sql("SELECT changed_by FROM list_item WHERE id = ? AND changed_at > now() - interval '1 minute'")
+				.param(milk).query(UUID.class).single()).isEqualTo(SAM_ID);
+	}
+
+	private UUID createPrivate(String title) {
+		UUID item = UUID.randomUUID();
+		save(alex, new Change(UUID.randomUUID(), Change.Type.CREATE, item, 0, title, false, true, null, null));
+		return item;
+	}
+
+	private static Change share(UUID item, int seenVersion, String title) {
+		return new Change(UUID.randomUUID(), Change.Type.EDIT, item, seenVersion, null, null, null, true,
+				new Change.FullItem(title, false, false));
+	}
+
+	private Optional<UUID> privateTo(UUID item) {
+		return jdbc.sql("SELECT private_to FROM list_item WHERE id = ? AND private_to IS NOT NULL").param(item)
+				.query(UUID.class).optional();
+	}
+
+	private boolean isDeleted(UUID item) {
+		return jdbc.sql("SELECT deleted_at IS NOT NULL FROM list_item WHERE id = ?").param(item).query(Boolean.class)
+				.single();
+	}
+
 	private Void saveAfter(CountDownLatch start, Editor editor, Change change) throws InterruptedException {
 		start.await();
 		save(editor, change);
@@ -340,26 +433,26 @@ class ChangeRulesTests {
 	}
 
 	private static Change create(UUID item, String title) {
-		return new Change(UUID.randomUUID(), Change.Type.CREATE, item, 0, title, false, null);
+		return new Change(UUID.randomUUID(), Change.Type.CREATE, item, 0, title, false, false, null, null);
 	}
 
 	private static Change rename(UUID item, int seenVersion, String title) {
-		return new Change(UUID.randomUUID(), Change.Type.EDIT, item, seenVersion, title, null,
-				new Change.FullItem(title, false));
+		return new Change(UUID.randomUUID(), Change.Type.EDIT, item, seenVersion, title, null, null, null,
+				new Change.FullItem(title, false, false));
 	}
 
 	private static Change tick(UUID item, int seenVersion, String currentTitle) {
-		return new Change(UUID.randomUUID(), Change.Type.EDIT, item, seenVersion, null, true,
-				new Change.FullItem(currentTitle, true));
+		return new Change(UUID.randomUUID(), Change.Type.EDIT, item, seenVersion, null, true, null, null,
+				new Change.FullItem(currentTitle, true, false));
 	}
 
 	private static Change delete(UUID item, int seenVersion) {
-		return new Change(UUID.randomUUID(), Change.Type.DELETE, item, seenVersion, null, null, null);
+		return new Change(UUID.randomUUID(), Change.Type.DELETE, item, seenVersion, null, null, null, null, null);
 	}
 
 	private static Change restore(UUID item, int seenVersion, String title, boolean done) {
-		return new Change(UUID.randomUUID(), Change.Type.RESTORE, item, seenVersion, null, null,
-				new Change.FullItem(title, done));
+		return new Change(UUID.randomUUID(), Change.Type.RESTORE, item, seenVersion, null, null, null, null,
+				new Change.FullItem(title, done, false));
 	}
 
 	/** Milk and any copies of it, leaving out deleted ones. */

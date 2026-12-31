@@ -1,5 +1,11 @@
 /** Matches Reminder.java. */
-export type Reminder = { id: string; title: string; dueAt: string }
+export type Reminder = {
+  id: string
+  title: string
+  dueAt: string
+  isPrivate: boolean
+  addedBy: string
+}
 
 /** The choices on the snooze screen. */
 export const DELAYS = [

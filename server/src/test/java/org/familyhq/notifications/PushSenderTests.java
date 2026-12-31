@@ -20,6 +20,7 @@ import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpServer;
 
 import org.familyhq.TestDatabase;
+import org.familyhq.TestPeople;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,14 +31,14 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /** Sends to a stand-in push service, then reads the message as the device would. */
-@SpringBootTest(properties = { "family-hq.made-up-people=true", "family-hq.push.check-every=1h",
+@SpringBootTest(properties = { "family-hq.push.check-every=1h",
 		"family-hq.reminders.check-every=1h" })
-@Import(TestDatabase.class)
+@Import({ TestDatabase.class, TestPeople.class })
 class PushSenderTests {
 
-	private static final UUID ALEX = UUID.fromString("00000000-0000-4000-8000-00000000000a");
+	private static final UUID ALEX = TestPeople.ALEX;
 
-	private static final UUID SAM = UUID.fromString("00000000-0000-4000-8000-00000000000b");
+	private static final UUID SAM = TestPeople.SAM;
 
 	private static final byte[] AUTH = "0123456789abcdef".getBytes();
 
@@ -163,8 +164,8 @@ class PushSenderTests {
 
 	@Test
 	void oneDeviceWithAProblemDoesNotStopTheOthers() {
-		jdbc.sql("INSERT INTO push_subscription (id, member_id, endpoint, device_key, auth) VALUES (?, ?, ?, ?, ?)")
-				.params(UUID.randomUUID(), ALEX, address("/broken"), new byte[] { 1 }, AUTH).update();
+		addDevice(ALEX, "/broken");
+		jdbc.sql("UPDATE push_subscription SET device_key = '\\x01'").update();
 		addDevice(ALEX, "/alex-phone");
 		notifications.notify(ALEX, new Notification("Hi", "", "t", "/"));
 		sender.sendWaiting();
@@ -173,8 +174,14 @@ class PushSenderTests {
 	}
 
 	private void addDevice(UUID member, String path) {
-		jdbc.sql("INSERT INTO push_subscription (id, member_id, endpoint, device_key, auth) VALUES (?, ?, ?, ?, ?)")
-				.params(UUID.randomUUID(), member, address(path),
+		UUID device = UUID.randomUUID();
+		jdbc.sql("INSERT INTO device (id, member_id, name, key_hash) VALUES (?, ?, 'x', uuid_send(gen_random_uuid()))")
+				.params(device, member).update();
+		jdbc.sql("""
+				INSERT INTO push_subscription (id, member_id, device_id, endpoint, device_key, auth)
+				VALUES (?, ?, ?, ?, ?, ?)
+				""")
+				.params(UUID.randomUUID(), member, device, address(path),
 						WebPushEncryption.encodePoint((ECPublicKey) deviceKeys.getPublic()), AUTH)
 				.update();
 	}

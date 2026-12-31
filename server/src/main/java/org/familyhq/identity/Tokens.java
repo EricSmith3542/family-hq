@@ -18,8 +18,11 @@ import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtAudienceValidator;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -45,7 +48,10 @@ class Tokens {
 
 	private final RSAKey key;
 
-	Tokens() throws NoSuchAlgorithmException {
+	private final Devices devices;
+
+	Tokens(Devices devices) throws NoSuchAlgorithmException {
+		this.devices = devices;
 		KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
 		generator.initialize(2048);
 		KeyPair pair = generator.generateKeyPair();
@@ -57,12 +63,13 @@ class Tokens {
 				.build();
 	}
 
-	String issue(HouseholdMember member) {
+	String issue(SignedIn device) {
 		Instant now = Instant.now();
 		JwtClaimsSet claims = JwtClaimsSet.builder()
 				.issuer(ISSUER)
 				.audience(List.of(AUDIENCE))
-				.subject(member.id().toString())
+				.subject(device.memberId().toString())
+				.claim(SignedIn.DEVICE_CLAIM, device.deviceId().toString())
 				.issuedAt(now)
 				.expiresAt(now.plus(LIFETIME))
 				.build();
@@ -80,8 +87,15 @@ class Tokens {
 	JwtDecoder jwtDecoder() throws Exception {
 		NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey(key.toRSAPublicKey()).build();
 		decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-				JwtValidators.createDefaultWithIssuer(ISSUER), new JwtAudienceValidator(AUDIENCE)));
+				JwtValidators.createDefaultWithIssuer(ISSUER), new JwtAudienceValidator(AUDIENCE),
+				this::checkStillSignedIn));
 		return decoder;
+	}
+
+	/** Runs on every request, so signing a device out takes effect at once. */
+	private OAuth2TokenValidatorResult checkStillSignedIn(Jwt token) {
+		return devices.isSignedIn(SignedIn.from(token)) ? OAuth2TokenValidatorResult.success()
+				: OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Signed out", null));
 	}
 
 }

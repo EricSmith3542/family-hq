@@ -9,6 +9,10 @@ const list_item = new Table(
     title: column.text,
     done: column.integer, // SQLite has no true or false, only 1 or 0
     version: column.integer,
+    private_to: column.text, // the only person who can see it, or null when shared
+    added_by: column.text,
+    changed_by: column.text,
+    changed_at: column.text,
   },
   { trackMetadata: true },
 )
@@ -27,9 +31,15 @@ const notice = new Table(
   { trackMetadata: true },
 )
 
-export const schema = new Schema({ list_item, notice })
+/** Everyone's names. */
+const household_member = new Table({ name: column.text })
 
-export type ListItem = { id: string; title: string; done: number }
+/** Only this device, and only while it is signed in. See SignOutWatcher.tsx. */
+const device = new Table({})
+
+export const schema = new Schema({ list_item, notice, household_member, device })
+
+export type ListItem = { id: string; title: string; done: number; private_to: string | null }
 
 export type Notice = {
   id: string

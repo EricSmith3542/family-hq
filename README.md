@@ -26,9 +26,23 @@ docker compose up --build --wait
 Open <http://127.0.0.1:8000>. Only this computer can reach it, unless you
 [add other devices](#use-it-on-other-devices).
 
-There is no real sign-in yet. You are Alex, a made-up person. Open
-<http://127.0.0.1:8000/?as=sam> in a second window to be Sam, and tick "Pretend to be
-offline" to see what happens when two people change the same thing.
+### Accounts
+
+Create an account for each person, once the app is running:
+
+```sh
+docker compose exec server java -jar app.jar account
+```
+
+It asks for a name and a password of at least 12 characters. Run it again with the same
+name to replace a forgotten password, which also signs out all of that person's devices.
+
+Devices stay signed in. **If one is lost or stolen,** open the app on any other device,
+press "Signed in as", and sign the lost one out using your own password. See
+[decision 0005](docs/decisions/0005-accounts-and-privacy.md) for what that does.
+
+In Safari on the server computer, use the [HTTPS address](#use-it-on-other-devices).
+Safari does not stay signed in at `127.0.0.1`.
 
 To try notifications, press Turn on under Reminders, then add a reminder for 1 minute.
 
@@ -46,8 +60,7 @@ This is separate from the development setup, and has its own database.
 ## Use it on other devices
 
 Phones need HTTPS, and every device needs [Tailscale](https://tailscale.com/download),
-signed in to the same network. Until the app has real sign-in, **any device on that
-network can use it as either made-up person.**
+signed in to the same network. Each person also signs in to the app itself.
 
 1. At Cloudflare, add a DNS record for your domain: type `A`, name `hq-test`, the
    server computer's Tailscale address (`tailscale ip -4`), and DNS only.

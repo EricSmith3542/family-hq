@@ -79,12 +79,14 @@ If only PowerSync fails, try the custom sync fallback before changing the client
 
 ### 4. Accounts and privacy
 
-Two test users.
+Two test users. The rules are in
+[0005](decisions/0005-accounts-and-privacy.md). The ticked checks are repeated by
+`npm run test:browser`.
 
-- [ ] Neither can see or change the other's private list, including by calling
+- [x] Neither can see or change the other's private list, including by calling
       the server directly.
-- [ ] The private list never appears in the other user's local database.
-- [ ] Removing a device's access stops it from syncing.
+- [x] The private list never appears in the other user's local database.
+- [x] Removing a device's access stops it from syncing.
 
 ### 5. Google
 

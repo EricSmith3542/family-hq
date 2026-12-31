@@ -16,8 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Prototype reminders, to test notifications on every device. They need a connection.
- * Offline use, repeats and presets come with the real reminders feature. Every method
- * takes the person, and only ever touches that person's reminders.
+ * Offline use, repeats and presets come with the real reminders feature. Reminders are
+ * shared unless marked private. Every method takes the person, and only ever touches
+ * reminders that person can see.
  */
 @Service
 class Reminders {
@@ -31,53 +32,60 @@ class Reminders {
 		this.notifications = notifications;
 	}
 
-	void add(UUID memberId, Reminder reminder) {
+	void add(UUID memberId, UUID id, String title, Instant dueAt, boolean isPrivate) {
 		// Sending the same one again has no effect.
-		jdbc.sql("INSERT INTO reminder (id, member_id, title, due_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
-				.params(reminder.id(), memberId, reminder.title(), utc(reminder.dueAt()))
+		jdbc.sql("INSERT INTO reminder (id, added_by, title, due_at, private_to) VALUES (?, ?, ?, ?, ?) "
+				+ "ON CONFLICT DO NOTHING")
+				.params(id, memberId, title, utc(dueAt), isPrivate ? memberId : null)
 				.update();
 	}
 
 	List<Reminder> notDone(UUID memberId) {
-		return jdbc.sql("SELECT id, title, due_at FROM reminder WHERE member_id = ? AND done_at IS NULL "
-				+ "ORDER BY due_at, id").param(memberId).query(Reminder.class).list();
+		return jdbc.sql("""
+				SELECT r.id, r.title, r.due_at, r.private_to IS NOT NULL AS is_private, m.name AS added_by
+				FROM reminder r JOIN household_member m ON m.id = r.added_by
+				WHERE (r.private_to IS NULL OR r.private_to = ?) AND r.done_at IS NULL
+				ORDER BY r.due_at, r.id
+				""").param(memberId).query(Reminder.class).list();
 	}
 
-	/** Returns whether this person has such a reminder. */
+	/** Returns whether this person can see such a reminder. */
 	boolean snooze(UUID memberId, UUID id, Duration delay) {
 		return jdbc.sql("UPDATE reminder SET due_at = ?, notified_at = NULL "
-				+ "WHERE id = ? AND member_id = ? AND done_at IS NULL")
+				+ "WHERE id = ? AND (private_to IS NULL OR private_to = ?) AND done_at IS NULL")
 				.params(utc(Instant.now().plus(delay)), id, memberId)
 				.update() == 1;
 	}
 
 	boolean markDone(UUID memberId, UUID id) {
-		return jdbc.sql("UPDATE reminder SET done_at = coalesce(done_at, now()) WHERE id = ? AND member_id = ?")
+		return jdbc.sql("UPDATE reminder SET done_at = coalesce(done_at, now()) "
+				+ "WHERE id = ? AND (private_to IS NULL OR private_to = ?)")
 				.params(id, memberId)
 				.update() == 1;
 	}
 
-	record Due(UUID id, UUID memberId, String title, String name) {
+	record Due(UUID id, UUID memberId, String title) {
 	}
 
 	/**
-	 * Queues a notification for each reminder that is due. Ones that came due while the
+	 * Queues a notification for everyone who can see a reminder that is due. Ones that came due while the
 	 * server was off are sent when it starts again.
 	 */
 	@Transactional
 	@Scheduled(fixedDelayString = "${family-hq.reminders.check-every}")
 	public void sendDue() {
 		List<Due> due = jdbc.sql("""
-				UPDATE reminder r SET notified_at = now() FROM household_member m
-				WHERE m.id = r.member_id AND r.id IN (
-					SELECT id FROM reminder
-					WHERE due_at <= now() AND notified_at IS NULL AND done_at IS NULL
-					FOR UPDATE SKIP LOCKED)
-				RETURNING r.id, r.member_id, r.title, m.name
+				WITH due AS (
+					UPDATE reminder SET notified_at = now() WHERE id IN (
+						SELECT id FROM reminder
+						WHERE due_at <= now() AND notified_at IS NULL AND done_at IS NULL
+						FOR UPDATE SKIP LOCKED)
+					RETURNING id, title, private_to)
+				SELECT due.id, m.id AS member_id, due.title
+				FROM due JOIN household_member m ON due.private_to IS NULL OR due.private_to = m.id
 				""").query(Due.class).list();
 		for (Due reminder : due) {
-			// "as" chooses the made-up person. It goes away with real sign-in.
-			String url = "/?as=" + reminder.name().toLowerCase() + "&reminder=" + reminder.id();
+			String url = "/?reminder=" + reminder.id();
 			notifications.notify(reminder.memberId(),
 					new Notification(reminder.title(), "Tap to snooze or finish", reminder.id().toString(), url));
 		}

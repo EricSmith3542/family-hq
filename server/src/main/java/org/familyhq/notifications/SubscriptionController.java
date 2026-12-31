@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import org.familyhq.identity.SignedIn;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -63,12 +64,14 @@ class SubscriptionController {
 				|| auth.length != WebPushEncryption.AUTH_BYTES) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
 		}
+		SignedIn device = SignedIn.from(token);
 		// One browser has one address, so it belongs to whoever turned it on last.
 		jdbc.sql("""
-				INSERT INTO push_subscription (id, member_id, endpoint, device_key, auth) VALUES (?, ?, ?, ?, ?)
+				INSERT INTO push_subscription (id, member_id, device_id, endpoint, device_key, auth)
+				VALUES (?, ?, ?, ?, ?, ?)
 				ON CONFLICT (endpoint) DO UPDATE SET member_id = EXCLUDED.member_id,
-					device_key = EXCLUDED.device_key, auth = EXCLUDED.auth
-				""").params(UUID.randomUUID(), memberId(token), subscription.endpoint(), deviceKey, auth)
+					device_id = EXCLUDED.device_id, device_key = EXCLUDED.device_key, auth = EXCLUDED.auth
+				""").params(UUID.randomUUID(), device.memberId(), device.deviceId(), subscription.endpoint(), deviceKey, auth)
 				.update();
 	}
 
@@ -76,12 +79,8 @@ class SubscriptionController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void turnOff(@Valid @RequestBody Endpoint request, @AuthenticationPrincipal Jwt token) {
 		jdbc.sql("DELETE FROM push_subscription WHERE endpoint = ? AND member_id = ?")
-				.params(request.endpoint(), memberId(token))
+				.params(request.endpoint(), SignedIn.from(token).memberId())
 				.update();
-	}
-
-	private static UUID memberId(Jwt token) {
-		return UUID.fromString(token.getSubject());
 	}
 
 	private boolean isAllowed(String endpoint) {
