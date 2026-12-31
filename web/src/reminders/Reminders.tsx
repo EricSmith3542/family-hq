@@ -1,12 +1,13 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import type { Api } from '../api.ts'
 import { NotificationSetting } from '../notifications/NotificationSetting.tsx'
+import { PrivateOption } from '../PrivateOption.tsx'
 import type { FeatureProps } from '../shell/feature.ts'
 import { openReminder, useOpenReminder } from './openReminder.ts'
 import { NO_DELAY, secondsIn, type Reminder, UNITS } from './reminder.ts'
 
 /** Prototype reminders, for testing notifications. Unlike the list, they need a connection. */
-export function Reminders({ api, person }: FeatureProps) {
+export function Reminders({ api, account }: FeatureProps) {
   const [reminders, setReminders] = useState<Reminder[] | null>(null)
   const [failed, setFailed] = useState(false)
   const openId = useOpenReminder()
@@ -38,15 +39,16 @@ export function Reminders({ api, person }: FeatureProps) {
 
   return (
     <>
-      <NotificationSetting api={api} person={person} hasReminders={Boolean(reminders?.length)} />
+      <NotificationSetting api={api} account={account} hasReminders={Boolean(reminders?.length)} />
       <AddReminder api={api} onAdded={load} />
       {failed && <p role="alert">Reminders need a connection to the server.</p>}
       <ul className="items">
         {reminders?.map((reminder) => (
           <li key={reminder.id}>
-            <label>
+            <span>
               {reminder.title}, {new Date(reminder.dueAt).toLocaleString()}
-            </label>
+              <small>{reminder.isPrivate ? 'Private' : `Shared. Added by ${reminder.addedBy}`}</small>
+            </span>
             <button type="button" aria-label={`Open ${reminder.title}`} onClick={() => openReminder(reminder.id)}>
               Open
             </button>
@@ -60,6 +62,7 @@ export function Reminders({ api, person }: FeatureProps) {
 function AddReminder({ api, onAdded }: { api: Api; onAdded: () => void }) {
   const [title, setTitle] = useState('')
   const [delay, setDelay] = useState(NO_DELAY)
+  const [isPrivate, setPrivate] = useState(false)
   const [problem, setProblem] = useState('')
 
   async function submit(event: FormEvent) {
@@ -71,8 +74,9 @@ function AddReminder({ api, onAdded }: { api: Api; onAdded: () => void }) {
       return
     }
     try {
-      await api.post('/api/reminders', { id: crypto.randomUUID(), title: title.trim(), inSeconds })
+      await api.post('/api/reminders', { id: crypto.randomUUID(), title: title.trim(), inSeconds, isPrivate })
       setTitle('')
+      setPrivate(false)
       setDelay(NO_DELAY)
       setProblem('')
       onAdded()
@@ -107,6 +111,7 @@ function AddReminder({ api, onAdded }: { api: Api; onAdded: () => void }) {
           </label>
         ))}
       </fieldset>
+      <PrivateOption checked={isPrivate} onChange={setPrivate} />
       <button type="submit">Remind me</button>
       {problem && <p role="alert">{problem}</p>}
     </form>

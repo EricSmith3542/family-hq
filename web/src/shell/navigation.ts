@@ -12,12 +12,6 @@ function subscribe(onChange: () => void) {
   return () => window.removeEventListener('popstate', onChange)
 }
 
-/** The full address of a screen, still as the same made-up person. */
-export function addressOf(path: string) {
-  const person = new URLSearchParams(window.location.search).get('as')
-  return person ? `${path}?${new URLSearchParams({ as: person })}` : path
-}
-
 export function goTo(path: string) {
   // Back to Home rather than another copy of it, so that Back then leaves the app, as
   // it does on a phone.
@@ -26,7 +20,7 @@ export function goTo(path: string) {
     return
   }
   const fromHome = window.location.pathname === HOME
-  window.history.pushState({ fromHome }, '', addressOf(path))
+  window.history.pushState({ fromHome }, '', path)
   // The browser announces only its own Back and Forward.
   window.dispatchEvent(new PopStateEvent('popstate'))
 }

@@ -5,7 +5,9 @@
 	auto_https off
 }
 
-:8000 {
+# Answers only to the name set in compose.yaml, and sends an empty page for any other.
+# Otherwise other websites could reach the app through the browser of someone using it.
+http://{$APP_HOST}:8000 {
 	header {
 		# 'wasm-unsafe-eval' lets the page run SQLite, its on-device database. It does
 		# not allow running text as code, as 'unsafe-eval' would.

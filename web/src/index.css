@@ -28,6 +28,11 @@ h1 {
   font-size: 2rem;
 }
 
+/* Signing in has no toolbar above the heading. */
+h1:first-child {
+  margin-top: 3rem;
+}
+
 /* Focused when a screen opens, so that screen readers say where you are. */
 h1:focus {
   outline: none;
@@ -255,8 +260,7 @@ dd[data-status='not working'] {
 form,
 .items li,
 .items label,
-.notice,
-aside {
+.notice {
   display: flex;
   gap: 0.5rem;
   align-items: center;
@@ -264,8 +268,7 @@ aside {
 
 form,
 .items label,
-.notice span,
-aside span {
+.notice span {
   flex: 1;
 }
 
@@ -284,33 +287,35 @@ form input {
   border-top: 1px solid var(--line);
 }
 
+/* When space is short, the buttons move below the title together. */
+.items li:has(.buttons) {
+  flex-wrap: wrap;
+}
+
+.items li:has(.buttons) label {
+  flex-basis: 11rem;
+}
+
+.buttons {
+  display: flex;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
 .items span {
   overflow-wrap: anywhere;
 }
 
-.items input:checked + span {
+.items input:checked + span .title {
   text-decoration: line-through;
 }
 
 .notice,
-aside {
+.account {
   padding: 0.5rem 0.75rem;
   border: var(--border) solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
-}
-
-aside {
-  flex-wrap: wrap;
-  margin-top: 3rem;
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-aside label {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
 }
 
 .deleted {
@@ -410,4 +415,74 @@ dialog::backdrop {
 
 .choices {
   margin-bottom: 1rem;
+}
+
+small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.items li > span {
+  flex: 1;
+}
+
+.add-item {
+  flex-wrap: wrap;
+}
+
+.private-option {
+  display: flex;
+  flex: 1 0 100%;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.private-option input {
+  flex: none;
+}
+
+.sign-in {
+  margin-top: 1.5rem;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.sign-in input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.account .items li {
+  flex-wrap: wrap;
+}
+
+.confirm {
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+}
+
+.confirm label,
+.confirm p {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+.confirm input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.account {
+  margin-top: 3rem;
+}
+
+.account h2 {
+  font-size: 1rem;
+}
+
+.account[open] summary {
+  margin-bottom: 0.5rem;
 }

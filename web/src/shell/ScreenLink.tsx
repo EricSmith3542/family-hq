@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from 'react'
-import { addressOf, goTo } from './navigation.ts'
+import { goTo } from './navigation.ts'
 
 type Props = { to: string; className?: string; children: ReactNode }
 
@@ -12,7 +12,7 @@ export function ScreenLink({ to, className, children }: Props) {
   }
 
   return (
-    <a href={addressOf(to)} className={className} onClick={open}>
+    <a href={to} className={className} onClick={open}>
       {children}
     </a>
   )

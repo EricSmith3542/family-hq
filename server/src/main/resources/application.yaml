@@ -25,11 +25,6 @@ management:
           include: db
 
 family-hq:
-  # Lets anyone who can open the app act as a made-up person, with no password.
-  # Off unless a deployment asks for it. Real sign-in replaces it in step 4 of the
-  # prototype.
-  made-up-people: false
-
   push:
     # Google, Apple and others require a way to contact the sender. This one is a
     # placeholder, so that they do not learn who runs this server.

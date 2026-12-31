@@ -36,7 +36,8 @@ export function SnoozeScreen({ api, id, onClose }: { api: Api; id: string; onClo
       {typeof reminder === 'object' && (
         <>
           <h2>{reminder.title}</h2>
-          <p>Remind me again in:</p>
+          {!reminder.isPrivate && <p>Shared: snoozing or finishing it does so for everyone.</p>}
+          <p>Remind {reminder.isPrivate ? 'me' : 'us'} again in:</p>
           <div className="choices">
             {DELAYS.map(({ minutes, label }) => (
               <button key={minutes} type="button" onClick={() => act('snooze', { minutes })}>

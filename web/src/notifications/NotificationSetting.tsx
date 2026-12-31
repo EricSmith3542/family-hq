@@ -1,20 +1,20 @@
 import { useEffect, useState } from 'react'
 import type { Api } from '../api.ts'
-import type { Person } from '../sync/people.ts'
+import type { Account } from '../account/account.ts'
 import { isOn, isSupported, NotAllowed, turnOff, turnOn } from './push.ts'
 
-type Props = { api: Api; person: Person; hasReminders: boolean }
+type Props = { api: Api; account: Account; hasReminders: boolean }
 
 /** Turns notifications on or off for this device. */
-export function NotificationSetting({ api, person, hasReminders }: Props) {
+export function NotificationSetting({ api, account, hasReminders }: Props) {
   const [on, setOn] = useState<boolean | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
 
   useEffect(() => {
     if (!isSupported()) return
-    isOn(person).then(setOn, () => setOn(false))
-  }, [person])
+    isOn(account).then(setOn, () => setOn(false))
+  }, [account])
 
   if (!isSupported()) {
     return (
@@ -29,7 +29,7 @@ export function NotificationSetting({ api, person, hasReminders }: Props) {
     setProblem('')
     setBusy(true)
     try {
-      await (on ? turnOff(api) : turnOn(api, person))
+      await (on ? turnOff(api) : turnOn(api, account))
     } catch (error) {
       console.error('Could not change notifications', error)
       setProblem(
@@ -38,7 +38,7 @@ export function NotificationSetting({ api, person, hasReminders }: Props) {
           : 'That did not work. Check your connection and try again.',
       )
     }
-    setOn(await isOn(person))
+    setOn(await isOn(account))
     setBusy(false)
   }
 

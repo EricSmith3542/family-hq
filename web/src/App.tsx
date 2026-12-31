@@ -1,20 +1,25 @@
 import { PowerSyncContext } from '@powersync/react'
-import type { PowerSyncDatabase } from '@powersync/web'
+import type { Authenticator, PowerSyncDatabase } from '@powersync/web'
 import { useEffect, useRef } from 'react'
+import { AccountMenu } from './account/AccountMenu.tsx'
+import { SignOutWatcher } from './account/SignOutWatcher.tsx'
 import { FEATURES } from './features.ts'
 import type { FeatureProps } from './shell/feature.ts'
 import { Home } from './shell/Home.tsx'
 import { HOME, usePath } from './shell/navigation.ts'
 import { ScreenLink } from './shell/ScreenLink.tsx'
-import { PrototypeControls } from './sync/PrototypeControls.tsx'
 import { SyncStatus } from './sync/SyncStatus.tsx'
 import { ThemePicker } from './theme/ThemePicker.tsx'
 import { UpdateNotice } from './UpdateNotice.tsx'
 
-type Props = FeatureProps & { database: PowerSyncDatabase }
+type Props = FeatureProps & {
+  database: PowerSyncDatabase
+  authenticator: Authenticator
+  onSignedOut: () => void
+}
 
 /** What surrounds every screen, and the choice of which one to show. */
-export default function App({ database, ...props }: Props) {
+export default function App({ database, authenticator, onSignedOut, ...props }: Props) {
   const path = usePath()
   // Home, unless the address is a feature's.
   const feature = FEATURES.find(({ id }) => path === `/${id}`)
@@ -23,6 +28,7 @@ export default function App({ database, ...props }: Props) {
   return (
     // Lets every component below reach the database with usePowerSync().
     <PowerSyncContext.Provider value={database}>
+      <SignOutWatcher authenticator={authenticator} />
       <main>
         <title>{feature ? `${feature.name} · Family HQ` : 'Family HQ'}</title>
         <div className="toolbar">
@@ -44,7 +50,7 @@ export default function App({ database, ...props }: Props) {
         <div key={feature?.id} className="screen">
           {feature ? <feature.Screen {...props} /> : <Home features={FEATURES} {...props} />}
         </div>
-        <PrototypeControls person={props.person} />
+        {!feature && <AccountMenu {...props} onSignedOut={onSignedOut} />}
         {FEATURES.map(({ id, Everywhere }) => Everywhere && <Everywhere key={id} {...props} />)}
       </main>
     </PowerSyncContext.Provider>

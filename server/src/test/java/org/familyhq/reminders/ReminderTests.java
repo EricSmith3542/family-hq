@@ -7,21 +7,21 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.familyhq.TestDatabase;
+import org.familyhq.TestPeople;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
 /** Uses the same requests as the web app, up to the point where a notification is queued. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-		properties = { "family-hq.made-up-people=true", "family-hq.push.check-every=1h",
+		properties = { "family-hq.push.check-every=1h",
 				"family-hq.reminders.check-every=1h" })
-@Import(TestDatabase.class)
+@Import({ TestDatabase.class, TestPeople.class })
 class ReminderTests {
 
 	private static final String DEVICE_KEY = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
@@ -39,6 +39,8 @@ class ReminderTests {
 
 	private RestTestClient client;
 
+	private Map<String, TestPeople.Browser> browsers;
+
 	private final UUID bins = UUID.randomUUID();
 
 	@BeforeEach
@@ -46,6 +48,8 @@ class ReminderTests {
 		client = RestTestClient.bindToServer().baseUrl("http://127.0.0.1:" + port).build();
 		jdbc.sql("DELETE FROM push_subscription").update();
 		jdbc.sql("DELETE FROM reminder").update();
+		browsers = Map.of("Alex", TestPeople.Browser.signIn(client, "Alex"), "Sam",
+				TestPeople.Browser.signIn(client, "Sam"));
 		turnOn("Alex", "https://fcm.googleapis.com/fcm/send/alex").expectStatus().isNoContent();
 	}
 
@@ -58,7 +62,7 @@ class ReminderTests {
 		makeDue();
 		reminders.sendDue();
 		reminders.sendDue();
-		assertThat(queued()).singleElement().asString().contains("Bins", "/?as=alex&reminder=" + bins);
+		assertThat(queued()).singleElement().asString().contains("Bins", "/?reminder=" + bins);
 	}
 
 	@Test
@@ -73,7 +77,7 @@ class ReminderTests {
 	void refusesATimeThatIsMissingOrOutOfRange() {
 		add("Alex", 0).expectStatus().isBadRequest();
 		add("Alex", 367 * 24 * 60 * 60).expectStatus().isBadRequest();
-		post("Alex", "/api/reminders", Map.of("id", bins, "title", "Bins")).expectStatus().isBadRequest();
+		post("Alex", "/api/reminders", Map.of("id", bins, "title", "Bins", "isPrivate", false)).expectStatus().isBadRequest();
 	}
 
 	@Test
@@ -102,15 +106,53 @@ class ReminderTests {
 	}
 
 	@Test
-	void nobodyCanSeeOrChangeAnotherPersonsReminder() {
-		add("Alex", 60);
+	void nobodyCanSeeOrChangeAnotherPersonsPrivateReminder() {
+		addPrivate("Alex");
 
-		client.get().uri("/api/reminders").header("Authorization", "Bearer " + tokenFor("Sam")).exchange()
+		browsers.get("Sam").get("/api/reminders")
 				.expectStatus().isOk().expectBody().json("[]");
 		post("Sam", "/api/reminders/" + bins + "/snooze", Map.of("minutes", 1)).expectStatus().isNotFound();
 		post("Sam", "/api/reminders/" + bins + "/done", Map.of()).expectStatus().isNotFound();
 		client.get().uri("/api/reminders").exchange().expectStatus().isUnauthorized();
 		client.get().uri("/api/notifications/key").exchange().expectStatus().isUnauthorized();
+	}
+
+	@Test
+	void everyoneIsRemindedOfASharedReminderAndCanFinishIt() {
+		turnOn("Sam", "https://fcm.googleapis.com/fcm/send/sam");
+		add("Alex", 60);
+		makeDue();
+		reminders.sendDue();
+		assertThat(queued()).hasSize(2);
+
+		browsers.get("Sam").get("/api/reminders").expectStatus().isOk().expectBody()
+				.jsonPath("$[0].addedBy").isEqualTo("Alex").jsonPath("$[0].isPrivate").isEqualTo(false);
+		post("Sam", "/api/reminders/" + bins + "/done", Map.of()).expectStatus().isNoContent();
+		browsers.get("Alex").get("/api/reminders").expectBody().json("[]");
+	}
+
+	@Test
+	void onlyItsOwnerIsRemindedOfAPrivateReminder() {
+		turnOn("Sam", "https://fcm.googleapis.com/fcm/send/sam");
+		addPrivate("Alex");
+		makeDue();
+		reminders.sendDue();
+
+		assertThat(jdbc.sql("SELECT endpoint FROM push_message m JOIN push_subscription s ON s.id = subscription_id")
+				.query(String.class).list()).containsExactly("https://fcm.googleapis.com/fcm/send/alex");
+	}
+
+	@Test
+	void signingADeviceOutStopsItsNotifications() {
+		add("Alex", 60);
+		makeDue();
+		reminders.sendDue();
+		assertThat(queued()).hasSize(1);
+
+		post("Sam", "/api/devices/" + browsers.get("Alex").deviceId + "/sign-out",
+				Map.of("password", TestPeople.PASSWORD)).expectStatus().isNoContent();
+		assertThat(devices()).isZero();
+		assertThat(queued()).isEmpty();
 	}
 
 	@Test
@@ -139,7 +181,13 @@ class ReminderTests {
 	}
 
 	private RestTestClient.ResponseSpec add(String person, int inSeconds) {
-		return post(person, "/api/reminders", Map.of("id", bins, "title", "Bins", "inSeconds", inSeconds));
+		return post(person, "/api/reminders", Map.of("id", bins, "title", "Bins", "inSeconds", inSeconds,
+				"isPrivate", false));
+	}
+
+	private void addPrivate(String person) {
+		post(person, "/api/reminders", Map.of("id", bins, "title", "Bins", "inSeconds", 60, "isPrivate", true))
+				.expectStatus().isNoContent();
 	}
 
 	private RestTestClient.ResponseSpec turnOn(String person, String endpoint) {
@@ -148,8 +196,7 @@ class ReminderTests {
 	}
 
 	private RestTestClient.ResponseSpec post(String person, String path, Map<String, ?> body) {
-		return client.post().uri(path).header("Authorization", "Bearer " + tokenFor(person))
-				.contentType(MediaType.APPLICATION_JSON).body(body).exchange();
+		return browsers.get(person).post(path, body);
 	}
 
 	private void makeDue() {
@@ -162,12 +209,6 @@ class ReminderTests {
 
 	private int devices() {
 		return jdbc.sql("SELECT count(*) FROM push_subscription").query(Integer.class).single();
-	}
-
-	@SuppressWarnings("unchecked")
-	private String tokenFor(String name) {
-		return (String) client.post().uri("/api/made-up-people/token?name=" + name).exchange()
-				.expectBody(Map.class).returnResult().getResponseBody().get("token");
 	}
 
 }

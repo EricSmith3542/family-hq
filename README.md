@@ -17,18 +17,43 @@ You need Docker, with Docker running.
 [ -e .env ] || echo "DB_PASSWORD=$(openssl rand -hex 24)" > .env
 ```
 
-Then, now and after every change:
+**Just trying it, or testing changes?** Use the [preview copy](#preview-copy), which needs
+no more setup.
+
+**To use it for real,** set up its [HTTPS address](#use-it-on-other-devices). Then, now and
+after every change:
 
 ```sh
 docker compose up --build --wait
 ```
 
-Open <http://127.0.0.1:8000>. Only this computer can reach it, unless you
-[add other devices](#use-it-on-other-devices).
+Open `https://hq-test.example.com`, with your domain. That is its only address, on the
+server computer too.
 
-There is no real sign-in yet. You are Alex, a made-up person. Open
-<http://127.0.0.1:8000/?as=sam> in a second window to be Sam, and tick "Pretend to be
-offline" to see what happens when two people change the same thing.
+**If you have been using `127.0.0.1:8000`,** it stops working with this update. First, open
+it in each browser you used, wait for "Up to date.", and sign out of that device. Then
+update, sign in at the HTTPS address, and turn notifications on there.
+
+### Accounts
+
+Create an account for each person, once the app is running:
+
+```sh
+docker compose exec server java -jar app.jar account
+```
+
+It asks for a name and a password of at least 12 characters. Run it again with the same
+name to replace a forgotten password, which also signs out all of that person's devices.
+
+Devices stay signed in. **If one is lost or stolen,** open the app on any other device,
+press "Signed in as", and sign the lost one out using your own password. If the app
+refuses, or you forgot your password, do one of these instead:
+
+- Run the account command above with the name of the lost device's owner. It signs out
+  **all** of that person's devices, and they sign in again with the new password.
+- Remove the lost device from your Tailscale network, so it can no longer reach the app.
+
+See [decision 0005](docs/decisions/0005-accounts-and-privacy.md) for what signing out does.
 
 To try notifications, open Reminders, press Turn on, then add a reminder for 1 minute.
 
@@ -38,18 +63,38 @@ The Theme menu at the top changes how the app looks on that device.
 |---|---|
 | Stop the app and keep its data | `docker compose down` |
 | See what it is doing | `docker compose logs -f` |
-| **Erase all its data** | `docker compose down -v` |
+| **Erase all the real data** | `docker compose -p family-hq down -v` |
 
 The database keeps the password it was first created with. If you lose or change
 `.env`, the server can no longer sign in to it.
 
-This is separate from the development setup, and has its own database.
+## Preview copy
+
+A second copy for trying changes, with its own database and accounts. It can run beside
+the real app, and only this computer can reach it. Start it from any branch's folder, once
+that folder has a `.env` from the [first step](#run-the-whole-app):
+
+```sh
+docker compose -f compose.yaml -f compose.preview.yaml up --build --wait
+```
+
+Open <http://localhost:8003>, but not in Safari, which does not stay signed in there.
+Starting it from another folder switches it to that branch and keeps its data. If that
+branch is older than the data, erase the data first.
+
+| To | Run |
+|---|---|
+| Create an account | `docker exec -it family-hq-preview-server-1 java -jar app.jar account` |
+| Stop it and keep its data | `docker compose -p family-hq-preview down` |
+| **Erase only the preview data** | `docker compose -p family-hq-preview down -v` |
+
+**Always include `-p` with `down -v`.** Without it, the command erases the real app's data.
 
 ## Use it on other devices
 
-Phones need HTTPS, and every device needs [Tailscale](https://tailscale.com/download),
-signed in to the same network. Until the app has real sign-in, **any device on that
-network can use it as either made-up person.**
+The app opens only over HTTPS, and every device needs
+[Tailscale](https://tailscale.com/download), signed in to the same network. Each person
+also signs in to the app itself.
 
 1. At Cloudflare, add a DNS record for your domain: type `A`, name `hq-test`, the
    server computer's Tailscale address (`tailscale ip -4`), and DNS only.

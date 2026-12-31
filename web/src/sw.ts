@@ -1,7 +1,6 @@
 /// <reference lib="webworker" />
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
-import { personFrom } from './sync/people.ts'
 
 // The browser runs this file separately from the page, even when the app is closed.
 // It opens the app offline and shows notifications.
@@ -50,9 +49,7 @@ self.addEventListener('notificationclick', (event) => {
 async function open(path: string) {
   const url = new URL(path, self.location.origin)
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-  const existing = windows.find(
-    (window) => personFrom(new URL(window.url).search) === personFrom(url.search),
-  )
+  const existing = windows[0]
   if (!existing) {
     await self.clients.openWindow(url)
     return

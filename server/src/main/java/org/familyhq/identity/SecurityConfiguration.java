@@ -17,14 +17,15 @@ class SecurityConfiguration {
 		return http
 				.authorizeHttpRequests(requests -> requests
 						.requestMatchers("/actuator/health/**", "/internal/public-keys").permitAll()
-						.requestMatchers(HttpMethod.POST, "/api/made-up-people/token").permitAll()
+						.requestMatchers(HttpMethod.POST, "/api/session/sign-in", "/api/session/token").permitAll()
 						.requestMatchers("/error").permitAll()
 						.requestMatchers("/api/**").authenticated()
 						.anyRequest().denyAll())
 				.oauth2ResourceServer(server -> server.jwt(Customizer.withDefaults()))
 				.sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				// Safe without: requests prove who they are with a header, which other
-				// websites cannot add, and never with a cookie.
+				// websites cannot add. The cookie works only for /api/session, and browsers
+				// do not send it with requests from other websites (SameSite=Strict).
 				.csrf(AbstractHttpConfigurer::disable)
 				.build();
 	}

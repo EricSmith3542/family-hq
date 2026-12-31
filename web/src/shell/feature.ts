@@ -1,9 +1,9 @@
 import type { ComponentType, ReactNode } from 'react'
+import type { Account } from '../account/account.ts'
 import type { Api } from '../api.ts'
-import type { Person } from '../sync/people.ts'
 
 /** What every part of a feature receives. */
-export type FeatureProps = { api: Api; person: Person }
+export type FeatureProps = { api: Api; account: Account }
 
 /**
  * Either a simple line drawing, which each theme colors in its own way, or a picture

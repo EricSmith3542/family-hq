@@ -5,7 +5,7 @@ import { closeReminder, openReminder, useOpenReminder } from './openReminder.ts'
 import { SnoozeScreen } from './SnoozeScreen.tsx'
 
 /** Shows a tapped reminder over whatever is open, so nothing typed there is lost. */
-export function RemindersEverywhere({ api, person }: FeatureProps) {
+export function RemindersEverywhere({ api, account }: FeatureProps) {
   const openId = useOpenReminder()
 
   useEffect(() => {
@@ -20,8 +20,8 @@ export function RemindersEverywhere({ api, person }: FeatureProps) {
   // Every time the app opens, even if nobody visits the Reminders screen.
   useEffect(() => {
     if (!isSupported()) return
-    refresh(api, person).catch((error) => console.warn('Could not refresh notifications', error))
-  }, [api, person])
+    refresh(api, account).catch((error) => console.warn('Could not refresh notifications', error))
+  }, [api, account])
 
   return openId && <SnoozeScreen key={openId} api={api} id={openId} onClose={closeReminder} />
 }

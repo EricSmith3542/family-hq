@@ -40,20 +40,22 @@ class ChangeService {
 	@Transactional
 	void save(List<Change> changes, Editor editor) {
 		for (Change change : changes) {
-			if (isNew(change)) {
+			if (isNew(change, editor)) {
 				save(change, editor);
 			}
 		}
 	}
 
-	private boolean isNew(Change change) {
-		return jdbc.sql("INSERT INTO saved_change (id) VALUES (?) ON CONFLICT DO NOTHING")
-				.param(change.id())
+	/** Also records who made the change, and from which device. */
+	private boolean isNew(Change change, Editor editor) {
+		return jdbc.sql("INSERT INTO saved_change (id, member_id, device_id, type, target_id) VALUES (?, ?, ?, ?, ?) "
+				+ "ON CONFLICT DO NOTHING")
+				.params(change.id(), editor.memberId(), editor.deviceId(), change.type().name(), change.targetId())
 				.update() == 1;
 	}
 
 	private void save(Change change, Editor editor) {
-		if (!isValid(change)) {
+		if (!isValid(change) || isAnothersPrivateItem(change, editor)) {
 			notices.changeRejected(editor.memberId(), readable(change.title()));
 			return;
 		}
@@ -66,10 +68,16 @@ class ChangeService {
 		}
 	}
 
+	/** The app never offers this, so it takes someone deliberately misusing the server. */
+	private boolean isAnothersPrivateItem(Change change, Editor editor) {
+		return change.type() != Change.Type.DISMISS_NOTICE
+				&& items.findById(change.targetId()).filter(item -> !item.isVisibleTo(editor.memberId())).isPresent();
+	}
+
 	private void create(Change change, Editor editor) {
 		if (items.findById(change.targetId()).isEmpty()) {
 			template.insert(ListItem.create(change.targetId(), change.title(), Boolean.TRUE.equals(change.done()), 1,
-					editor));
+					editor, Boolean.TRUE.equals(change.isPrivate())));
 		}
 	}
 
@@ -88,7 +96,7 @@ class ChangeService {
 
 		UUID other = item.clashingMember(change.title(), change.done(), editor, change.seenVersion());
 		if (other == null) {
-			item.edit(change.title(), change.done(), editor);
+			apply(change, item, editor);
 			template.update(item);
 			return;
 		}
@@ -113,7 +121,9 @@ class ChangeService {
 		}
 		item.delete(editor.memberId());
 		template.update(item);
-		notices.itemDeleted(item);
+		if (!item.isPrivate()) {
+			notices.itemDeleted(item);
+		}
 	}
 
 	/** Someone was told that an item was deleted, and chose to keep it. */
@@ -127,10 +137,17 @@ class ChangeService {
 		}
 	}
 
+	private static void apply(Change change, ListItem item, Editor editor) {
+		item.edit(change.title(), change.done(), editor);
+		if (Boolean.TRUE.equals(change.share())) {
+			item.share(editor);
+		}
+	}
+
 	private void bringBack(ListItem item, Change change, Editor editor) {
 		UUID deletedBy = item.deletedBy();
 		item.restore(editor);
-		item.edit(change.title(), change.done(), editor);
+		apply(change, item, editor);
 		template.update(item);
 		notices.itemIsBack(item.id());
 		notices.itemKept(deletedBy, item.title(), editor.memberId());
@@ -142,7 +159,7 @@ class ChangeService {
 	 */
 	private void recreate(Change change, Editor editor) {
 		template.insert(ListItem.create(change.targetId(), change.fullItem().title(), change.fullItem().done(),
-				change.seenVersion() + 1, editor));
+				change.seenVersion() + 1, editor, change.fullItem().isPrivate()));
 		notices.itemIsBack(change.targetId());
 	}
 

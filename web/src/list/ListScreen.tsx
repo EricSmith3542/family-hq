@@ -1,13 +1,14 @@
+import type { FeatureProps } from '../shell/feature.ts'
 import { DeletedItems } from './DeletedItems.tsx'
+import { List } from './List.tsx'
 import { Notices } from './Notices.tsx'
-import { SharedList } from './SharedList.tsx'
 
-export function ListScreen() {
+export function ListScreen({ account }: FeatureProps) {
   return (
     <>
       <Notices />
-      <DeletedItems />
-      <SharedList />
+      <DeletedItems me={account.memberId} />
+      <List me={account.memberId} />
     </>
   )
 }
