@@ -50,6 +50,22 @@ jobs.each do |name, job|
   end
 end
 
+# Caches saved by a run on main are used by later test runs.
+expect(bot['cache-mode'] == 'none', 'The bot must have no access to caches.')
+jobs.each do |name, job|
+  expect(job.fetch('cache-mode', 'none') == 'none', "#{name} must have no access to caches.")
+  job['steps'].each do |step|
+    uses_cache = step['uses'].to_s.start_with?('actions/cache') ||
+      step['with'].to_h.any? { |key, value| key.include?('cache') && value.to_s != 'false' }
+    expect(!uses_cache, "#{name} must not use a cache: #{step['uses']}")
+  end
+end
+# Caches from a pull request stay with it, so the tests may use them. Other events differ.
+expect(tests[true].keys == %w[pull_request push] && tests[true]['push'] == { 'branches' => ['main'] },
+       'Check who can read the caches before the tests run on other events.')
+expect(([tests] + tests['jobs'].values).none? { |part| part['cache-mode'].to_s.include?('write') },
+       'The tests must not ask for more access to caches than GitHub gives them.')
+
 # GitHub reads commands in a log, so text that Claude wrote stays out of it.
 expect(jobs['report'].to_s !~ /\btee\b/, 'report must not show the result in the log.')
 
