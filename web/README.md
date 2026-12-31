@@ -16,13 +16,14 @@ npm run lint    # check for common mistakes
 npm run build   # check types and build into dist/
 ```
 
-`npm run dev` needs the [whole app](../README.md#run-the-whole-app) running as well. It
-uses that copy's server, sync service and data.
+`npm run dev` needs the [preview copy](../README.md#preview-copy) running as well. It uses
+that copy's server, sync service and data.
 
 ## Browser tests
 
 These act as two people in Google Chrome. They use a separate copy of the app with its
-own database, and a stand-in for the AI. In the main folder, start it, and remove it when you are done:
+own database, and stand-ins for the AI and Google. In the main folder, start it, and
+remove it when you are done:
 
 ```sh
 docker compose -f compose.yaml -f compose.test.yaml up --build --wait
@@ -46,9 +47,11 @@ In between, run `npm run test:browser` in this folder.
 
 The app can be installed, and opens without a connection after the first visit. This
 works only in the built app, so test it with the
-[whole app](../README.md#run-the-whole-app) rather than `npm run dev`.
+[preview copy](../README.md#preview-copy) rather than `npm run dev`.
 
 - The app looks for a new version when it is opened or returned to, and shows an
   Update button when one is ready.
+- `src/sw.ts` runs in the background to open the app offline and show notifications. It
+  must stay at `/sw.js`, or installed copies stop updating.
 - `public/icon.svg` is a placeholder. If you replace it, also recreate the three PNG
   files at the sizes in their names.

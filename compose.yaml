@@ -26,9 +26,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://database:5432/familyhq
       SPRING_DATASOURCE_USERNAME: familyhq
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
-      # Prototype only: anyone who can open the app can act as Alex or Sam, with no
-      # password. Remove this before the app holds anything real.
-      FAMILY_HQ_MADE_UP_PEOPLE: "true"
+      # The app's only address. The web container's APP_HOST must match it.
+      FAMILY_HQ_ADDRESS: https://hq-test.${APP_DOMAIN:-invalid}
       # Optional, for finding subscriptions in email. Set these in .env. See README.md.
       FAMILY_HQ_AI_API_KEY: ${AI_API_KEY:-}
       FAMILY_HQ_AI_MODEL: ${AI_MODEL:-claude-opus-5-6}
@@ -71,14 +70,35 @@ services:
 
   web:
     build: ./web
-    ports:
-      # The only way in, and only from this computer.
-      - "127.0.0.1:8000:8000"
+    # No port is published. The only way in is the https service below.
+    environment:
+      APP_HOST: hq-test.${APP_DOMAIN:-invalid}
     depends_on:
       server:
         condition: service_healthy
       sync:
         condition: service_healthy
 
+  # The way in, for every device, through Tailscale. Set up in .env. See README.md.
+  https:
+    profiles: [https]
+    build: ./https
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+    ports:
+      # Never leave the address out: that would open the app to the whole Wi-Fi.
+      - "${TAILSCALE_ADDRESS:-127.0.0.1}:443:443"
+    extra_hosts:
+      # Lets the health check use the real name without leaving the container.
+      - "hq-test.${APP_DOMAIN:-invalid}:127.0.0.1"
+    volumes:
+      # The certificate. Let's Encrypt limits how often it can be requested.
+      - certificates:/data
+    depends_on:
+      web:
+        condition: service_healthy
+
 volumes:
   database:
+  certificates:

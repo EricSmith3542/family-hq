@@ -4,7 +4,9 @@ export type Frequency = 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'HALF_YEARLY' | 'YE
 /** A row from this device's database, with the names of the people in it. */
 export type Subscription = {
   id: string
-  shared: number
+  owner_id: string
+  /** The only person who can see it, or null when shared. */
+  private_to: string | null
   name: string
   cost: string | null
   currency: string | null

@@ -46,7 +46,7 @@ class GoogleClient {
 	}
 
 	/** The page where the person says yes or no. */
-	String signInUrl(String redirectUri, String state) {
+	String signInUrl(String state) {
 		return UriComponentsBuilder.fromUriString(settings.signInUrl())
 				.queryParam("client_id", "{client}")
 				.queryParam("redirect_uri", "{redirect}")
@@ -57,7 +57,7 @@ class GoogleClient {
 				.queryParam("access_type", "offline")
 				.queryParam("prompt", "consent")
 				.encode()
-				.buildAndExpand(settings.clientId(), redirectUri, READ_ONLY, state)
+				.buildAndExpand(settings.clientId(), settings.redirectUri(), READ_ONLY, state)
 				.toUriString();
 	}
 
@@ -71,8 +71,8 @@ class GoogleClient {
 
 	}
 
-	Permission exchange(String code, String redirectUri) {
-		return requestToken("authorization_code", "code", code, "redirect_uri", redirectUri);
+	Permission exchange(String code) {
+		return requestToken("authorization_code", "code", code, "redirect_uri", settings.redirectUri());
 	}
 
 	/** Gets a token that lasts about an hour. */

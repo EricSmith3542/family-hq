@@ -11,12 +11,12 @@ function databaseWith(notice: { item_id: string | null } | null) {
 
 test('Keep leaves the message alone when it cannot restore the item', async () => {
   const { database, execute } = databaseWith({ item_id: null })
-  await expect(keepItem(database, 'notice-1')).rejects.toThrow('have not arrived')
+  await expect(keepItem(database, 'alex', 'notice-1')).rejects.toThrow('have not arrived')
   expect(execute).not.toHaveBeenCalled()
 })
 
 test('Keep restores the item, then dismisses the message', async () => {
   const { database, execute } = databaseWith({ item_id: 'item-1' })
-  await keepItem(database, 'notice-1')
+  await keepItem(database, 'alex', 'notice-1')
   expect(execute.mock.calls.map(([sql]) => sql.trim().split(' ')[0])).toEqual(['INSERT', 'UPDATE'])
 })

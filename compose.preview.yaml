@@ -1,0 +1,46 @@
+# A copy of the app for trying changes, at http://localhost:8003, with its own database
+# and accounts. It runs beside the real app and the browser tests. See README.md.
+name: family-hq-preview
+
+services:
+  database:
+    environment:
+      # Not a real secret: this copy holds made-up data and only this computer can reach
+      # it. A fixed one lets every branch folder use the same database.
+      POSTGRES_PASSWORD: &password preview-only
+
+  server:
+    environment:
+      SPRING_DATASOURCE_PASSWORD: *password
+      FAMILY_HQ_ADDRESS: http://localhost:8003
+      # Stand-ins, whatever .env says. compose.preview.real.yaml chooses the real ones.
+      FAMILY_HQ_EMAIL_MADE_UP: "true"
+      FAMILY_HQ_AI_API_KEY: made-up
+      FAMILY_HQ_AI_BASE_URL: http://made-up-services:8080
+      FAMILY_HQ_GOOGLE_CLIENT_ID: ""
+      FAMILY_HQ_GOOGLE_CLIENT_SECRET: ""
+      FAMILY_HQ_GOOGLE_TOKEN_KEY: ""
+
+  made-up-services:
+    extends:
+      file: compose.test.yaml
+      service: made-up-services
+
+  sync-setup:
+    environment:
+      PGPASSWORD: *password
+
+  sync:
+    environment:
+      PS_DB_PASSWORD: *password
+
+  web:
+    environment:
+      # Not 127.0.0.1, which the browser tests use. Browsers share sign-ins between ports.
+      APP_HOST: localhost
+    ports: !override
+      # Only from this computer.
+      - "127.0.0.1:8003:8000"
+
+  # Removed, so that no setting in .env can start it.
+  https: !reset null

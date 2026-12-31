@@ -30,10 +30,18 @@ management:
           include: db
 
 family-hq:
-  # Lets anyone who can open the app act as a made-up person, with no password.
-  # Off unless a deployment asks for it. Real sign-in replaces it in step 4 of the
-  # prototype.
-  made-up-people: false
+  # Where people open the app, such as https://hq-test.example.com. Set by compose.yaml.
+  # Needed only to connect Gmail.
+  address: ""
+
+  push:
+    # Google, Apple and others require a way to contact the sender. This one is a
+    # placeholder, so that they do not learn who runs this server.
+    contact: mailto:webpush@example.com
+    check-every: 1s
+
+  reminders:
+    check-every: 1s
 
   ai:
     # Optional. Without a key, nothing is ever sent to an AI provider.
@@ -41,11 +49,17 @@ family-hq:
     model: claude-opus-5-6
     base-url: https://api.anthropic.com
 
+  email:
+    # For trying things out: people who have not connected Gmail get made-up emails.
+    made-up: false
+
   google:
     # Optional. Needed only to connect Gmail. See the README.
     client-id: ""
     client-secret: ""
     token-key: ""
+    # Where Google sends people back to. It must be registered with Google.
+    redirect-uri: ${family-hq.address}/gmail-connected
     sign-in-url: https://accounts.google.com/o/oauth2/v2/auth
     token-url: https://oauth2.googleapis.com/token
     revoke-url: https://oauth2.googleapis.com/revoke

@@ -121,7 +121,7 @@ export function EmailScan({ api }: { api: Api }) {
         )}
       </p>
       {mailbox.canConnect && mailbox.kind !== 'GMAIL' && (
-        <p>There is no real sign-in yet, so connect only a test account.</p>
+        <p>This is an early prototype, so connect only a test account.</p>
       )}
       <ScheduleForm
         // Starts again from what was saved, such as from another device.

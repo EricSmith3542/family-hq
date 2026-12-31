@@ -5,51 +5,80 @@ name: family-hq-test
 services:
   server:
     environment:
-      # The tests never contact a real AI or Google, whatever .env says.
+      FAMILY_HQ_ADDRESS: http://127.0.0.1:8001
+      # The tests deliver notifications themselves. Nothing is sent to Google or others.
+      FAMILY_HQ_PUSH_CHECK_EVERY: 1h
+      # The tests never contact a real AI or Google, whatever .env says. The browser
+      # tests answer for the sign-in page, whose address does not exist.
       FAMILY_HQ_AI_API_KEY: made-up
-      FAMILY_HQ_AI_BASE_URL: http://made-up-ai:8080
-      FAMILY_HQ_GOOGLE_CLIENT_ID: ""
+      FAMILY_HQ_AI_BASE_URL: http://made-up-services:8080
+      FAMILY_HQ_GOOGLE_CLIENT_ID: made-up
+      FAMILY_HQ_GOOGLE_CLIENT_SECRET: made-up
+      FAMILY_HQ_GOOGLE_TOKEN_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+      FAMILY_HQ_GOOGLE_SIGN_IN_URL: https://google.example/sign-in
+      FAMILY_HQ_GOOGLE_TOKEN_URL: http://made-up-services:8080/google/token
+      FAMILY_HQ_GOOGLE_REVOKE_URL: http://made-up-services:8080/google/revoke
+      FAMILY_HQ_GOOGLE_GMAIL_URL: http://made-up-services:8080/gmail
+      FAMILY_HQ_EMAIL_MADE_UP: "true"
       FAMILY_HQ_SUBSCRIPTIONS_CHECK_EVERY: 1s
 
-  # Answers like the AI would, for some of the emails in made-up-emails.json.
-  made-up-ai:
+  # Stands in for Google, and for the AI by answering for some of the emails in
+  # made-up-emails.json. The preview copy uses it too.
+  made-up-services:
     image: node:24-slim
-    command: node /made-up-ai.mjs
-    configs:
-      - source: made-up-ai
-        target: /made-up-ai.mjs
+    # Written here, not in a file, because CI also uses this with the previous version.
+    command:
+      - node
+      - --input-type=module
+      - --eval
+      - |
+        import { createServer } from 'node:http'
+
+        const details = { cost: null, currency: null, frequency: null, renewalDate: null, lastPaymentDate: null }
+        const found = {
+          'billing@streamly.example': { name: 'Streamly', cost: 15.99, currency: 'USD', frequency: 'MONTHLY' },
+          'service@slowgardener.example': { name: 'The Slow Gardener', cost: 24, currency: 'GBP', frequency: 'QUARTERLY' },
+          'members@irongoose.example': { name: 'Iron Goose Gym', cost: 42, currency: 'USD', frequency: 'MONTHLY', status: 'CANCELLED' },
+        }
+
+        function askAi(body) {
+          const text = JSON.stringify(JSON.parse(body).messages)
+          const subscriptions = Object.entries(found)
+            .filter(([sender]) => text.includes('From: ' + sender))
+            .map(([, item]) => {
+              const day = text.match(/Received: ([0-9-]+)/)[1]
+              return { ...details, status: 'ACTIVE', lastPaymentDate: day, latestEmail: 1, ...item }
+            })
+          return {
+            id: 'msg_made_up', type: 'message', role: 'assistant', model: 'made-up',
+            content: [{ type: 'text', text: JSON.stringify({ subscriptions }), citations: null }],
+            stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 },
+          }
+        }
+
+        function answer(path, body) {
+          if (path.startsWith('/v1/messages')) return askAi(body)
+          if (path === '/google/token') {
+            const scope = 'https://www.googleapis.com/auth/gmail.readonly'
+            return { access_token: 'made-up', refresh_token: 'made-up', scope }
+          }
+          if (path === '/gmail/users/me/profile') return { emailAddress: 'alex@example.com' }
+          return {}
+        }
+
+        createServer(async (request, response) => {
+          let body = ''
+          for await (const chunk of request) body += chunk
+          response.setHeader('Content-Type', 'application/json')
+          response.end(JSON.stringify(answer(request.url, body)))
+        }).listen(8080)
 
   web:
+    environment:
+      APP_HOST: 127.0.0.1
     ports: !override
       - "127.0.0.1:8001:8000"
 
-configs:
-  # Written here, not in a file, because CI also uses this with the previous version.
-  made-up-ai:
-    content: |
-      import { createServer } from 'node:http'
-
-      const details = { cost: null, currency: null, frequency: null, renewalDate: null, lastPaymentDate: null }
-      const found = {
-        'billing@streamly.example': { name: 'Streamly', cost: 15.99, currency: 'USD', frequency: 'MONTHLY' },
-        'service@slowgardener.example': { name: 'The Slow Gardener', cost: 24, currency: 'GBP', frequency: 'QUARTERLY' },
-        'members@irongoose.example': { name: 'Iron Goose Gym', cost: 42, currency: 'USD', frequency: 'MONTHLY', status: 'CANCELLED' },
-      }
-
-      createServer(async (request, response) => {
-        let body = ''
-        for await (const chunk of request) body += chunk
-        const text = JSON.stringify(JSON.parse(body).messages)
-        const subscriptions = Object.entries(found)
-          .filter(([sender]) => text.includes('From: ' + sender))
-          .map(([, item]) => {
-            const day = text.match(/Received: ([0-9-]+)/)[1]
-            return { ...details, status: 'ACTIVE', lastPaymentDate: day, latestEmail: 1, ...item }
-          })
-        response.setHeader('Content-Type', 'application/json')
-        response.end(JSON.stringify({
-          id: 'msg_made_up', type: 'message', role: 'assistant', model: 'made-up',
-          content: [{ type: 'text', text: JSON.stringify({ subscriptions }), citations: null }],
-          stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 },
-        }))
-      }).listen(8080)
+  # The tests use this computer only, even if .env turns this on for the real app.
+  https:
+    profiles: !override [never]

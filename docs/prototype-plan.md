@@ -33,7 +33,7 @@ Tailscale. It never relies on the local Wi-Fi being private.
 Spring Boot, PostgreSQL, Caddy and a minimal React app in Docker Compose, served
 over HTTPS from a test subdomain.
 
-- [ ] Installs and opens on all four devices.
+- [x] Installs and opens on all four devices.
 - [ ] The certificate is issued and renewed with no public ports open.
 - [ ] The name resolves on every device. Record any that need a DNS change.
 - [ ] Works over mobile data.
@@ -44,7 +44,10 @@ over HTTPS from a test subdomain.
 
 Web Push sent on a schedule by the server.
 
-- [ ] Arrives on all four devices with the app closed.
+Built, with a simple reminder form and snooze screen. One reminder reached a Mac, a
+Windows PC, an iPhone and an Android phone.
+
+- [x] Arrives on all four devices with the app closed.
 - [ ] Still arrives on iPhone after a restart, and after a week without opening
       the app.
 - [ ] Tapping it opens the snooze screen, and snoozing works.
@@ -76,12 +79,14 @@ If only PowerSync fails, try the custom sync fallback before changing the client
 
 ### 4. Accounts and privacy
 
-Two test users.
+Two test users. The rules are in
+[0005](decisions/0005-accounts-and-privacy.md). The ticked checks are repeated by
+`npm run test:browser`.
 
-- [ ] Neither can see or change the other's private list, including by calling
+- [x] Neither can see or change the other's private list, including by calling
       the server directly.
-- [ ] The private list never appears in the other user's local database.
-- [ ] Removing a device's access stops it from syncing.
+- [x] The private list never appears in the other user's local database.
+- [x] Removing a device's access stops it from syncing.
 
 ### 5. Google
 
@@ -143,8 +148,9 @@ Record the results in each decision, then mark it Accepted or replace it.
    notices and change IDs), backups, tests, CI and secret scanning.
 2. **Subscription management,** including the basic payment and cancellation
    reminders it needs. Finding subscriptions in email was
-   [started early](decisions/0005-finding-subscriptions.md).
-3. **Reminders and calendar,** including escalating presets.
+   [started early](decisions/0006-finding-subscriptions.md).
+3. **Reminders and calendar,** including escalating presets, and choosing a specific
+   date and time for a reminder from a calendar.
 4. **Meals:** recipes first, then receipts and suggestions.
 5. **Email triage.**
 

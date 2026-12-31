@@ -16,30 +16,41 @@ test('a new item is sent with all of its fields', () => {
     seenVersion: 3,
     title: 'Milk',
     done: false,
+    isPrivate: false,
   })
 })
 
+test('a new private item says so', () => {
+  const opData = { title: 'Gift', done: 0, version: 0, private_to: 'alex' }
+  expect(toChange(entry({ op: 'PUT', opData })).isPrivate).toBe(true)
+})
+
+test('sharing an item is different from other edits', () => {
+  expect(toChange(entry({ op: 'PATCH', opData: { private_to: null } })).share).toBe(true)
+  expect(toChange(entry({ op: 'PATCH', opData: { title: 'Gift' } })).share).toBeUndefined()
+})
+
 test('an edit is sent with only what changed, plus the whole item as a backup', () => {
-  const metadata = JSON.stringify({ ...note, fullItem: { title: 'Milk', done: 1 } })
+  const metadata = JSON.stringify({ ...note, fullItem: { title: 'Milk', done: 1, isPrivate: 1 } })
   expect(toChange(entry({ op: 'PATCH', opData: { done: 1 }, metadata }))).toEqual({
     id: 'change-1',
     type: 'EDIT',
     targetId: 'item-1',
     seenVersion: 3,
     done: true,
-    fullItem: { title: 'Milk', done: true },
+    fullItem: { title: 'Milk', done: true, isPrivate: true },
   })
 })
 
 test('keeping a deleted item is not mistaken for adding a new one', () => {
-  const metadata = JSON.stringify({ ...note, restore: 1, fullItem: { title: 'Milk', done: 1 } })
+  const metadata = JSON.stringify({ ...note, restore: 1, fullItem: { title: 'Milk', done: 1, isPrivate: 1 } })
   const opData = { title: 'Milk', done: 1, version: 3 }
   expect(toChange(entry({ op: 'PUT', opData, metadata }))).toEqual({
     id: 'change-1',
     type: 'RESTORE',
     targetId: 'item-1',
     seenVersion: 3,
-    fullItem: { title: 'Milk', done: true },
+    fullItem: { title: 'Milk', done: true, isPrivate: true },
   })
 })
 

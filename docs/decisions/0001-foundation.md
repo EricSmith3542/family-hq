@@ -96,6 +96,21 @@ The "3-day escalating" preset has six (3 days, 1 day, 5 hours, 3 hours, 1 hour,
 Google describes alerts as belonging to the signed-in user, so each person must
 connect their own account to get them.
 
+#### How Web Push works here
+
+- The server encrypts each notification for one device. Google, Apple, Mozilla or
+  Microsoft deliver it, but see only its size, its timing and our server's internet
+  address.
+- We wrote the encryption with Java's own cryptography instead of using the
+  [usual Java library](https://github.com/web-push-libs/webpush-java), which is built
+  for Java 8 and brings several older dependencies. It is tested against the example
+  in [the standard](https://www.rfc-editor.org/rfc/rfc8291).
+- The server sends only to known push services, never to an address a browser makes up.
+- Unsent notifications wait in the database and are retried for a day, so restarting
+  the server does not lose them.
+- The app's notification key is kept in the database. Restoring a database without it
+  means turning notifications on again on every device.
+
 #### Private titles
 
 Each reminder has a real title and an optional **outside title**, used in Google
@@ -150,15 +165,15 @@ products to use an API key. They do not directly address a personal, self-hosted
 app. The app must therefore never ask for, store or share Claude sign-in details,
 and must work with an API key if the rules change.
 
-The API key was built first. See [0005](0005-finding-subscriptions.md).
+The API key was built first. See [0006](0006-finding-subscriptions.md).
 
 The feature is optional. Everything else works without it.
 
 ## Security rules
 
 - No public ports on the home machines. Being on the private network is not enough: each person also
-  signs in, preferably with a passkey.
-- Every record has an owner and is either private or shared. The server enforces
+  signs in. See [0005](0005-accounts-and-privacy.md).
+- Every record is shared unless the person who added it marks it private. The server enforces
   this for both sync and saves.
 - Google tokens are encrypted, kept on the server and never synced to devices.
 - Request the narrowest Google permissions that work. Email starts read-only.

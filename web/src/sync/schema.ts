@@ -9,6 +9,10 @@ const list_item = new Table(
     title: column.text,
     done: column.integer, // SQLite has no true or false, only 1 or 0
     version: column.integer,
+    private_to: column.text, // the only person who can see it, or null when shared
+    added_by: column.text,
+    changed_by: column.text,
+    changed_at: column.text,
   },
   { trackMetadata: true },
 )
@@ -27,10 +31,13 @@ const notice = new Table(
   { trackMetadata: true },
 )
 
-// The next two are never changed on the device. Changes to them need a connection.
+/** Everyone's names. */
+const household_member = new Table({ name: column.text })
+
+/** Never changed on the device. Changes to these need a connection. */
 const subscription = new Table({
   owner_id: column.text,
-  shared: column.integer,
+  private_to: column.text, // as in list_item
   name: column.text,
   cost: column.text, // Kept as text, because SQLite would round it
   currency: column.text,
@@ -45,11 +52,12 @@ const subscription = new Table({
   version: column.integer,
 })
 
-const household_member = new Table({ name: column.text })
+/** Only this device, and only while it is signed in. See SignOutWatcher.tsx. */
+const device = new Table({})
 
-export const schema = new Schema({ list_item, notice, subscription, household_member })
+export const schema = new Schema({ list_item, notice, household_member, device, subscription })
 
-export type ListItem = { id: string; title: string; done: number }
+export type ListItem = { id: string; title: string; done: number; private_to: string | null }
 
 export type Notice = {
   id: string

@@ -6,6 +6,7 @@ import java.util.UUID;
 import jakarta.validation.Valid;
 
 import org.familyhq.ai.AiModel;
+import org.familyhq.identity.SignedIn;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -55,7 +56,7 @@ class EmailScanController {
 	}
 
 	private static UUID memberId(Jwt token) {
-		return UUID.fromString(token.getSubject());
+		return SignedIn.from(token).memberId();
 	}
 
 }

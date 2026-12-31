@@ -4,7 +4,7 @@ import type { Notice } from '../sync/schema.ts'
 import { dismissNotices, keepItem } from './actions.ts'
 
 /** Lists what other people deleted, so nothing disappears without a chance to keep it. */
-export function DeletedItems() {
+export function DeletedItems({ me }: { me: string }) {
   const database = usePowerSync()
   const { data: deleted } = useQuery<Notice>(
     `SELECT id, item_title, other_name FROM notice WHERE kind = 'DELETED' ORDER BY created_at, id`,
@@ -13,7 +13,7 @@ export function DeletedItems() {
 
   async function keep(noticeId: string) {
     try {
-      await keepItem(database, noticeId)
+      await keepItem(database, me, noticeId)
       setFailed(false)
     } catch (error) {
       console.error('Could not keep an item', error)

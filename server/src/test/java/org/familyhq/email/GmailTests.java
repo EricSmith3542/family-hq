@@ -10,12 +10,13 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 import org.familyhq.FakeService;
 import org.familyhq.FakeService.Reply;
 import org.familyhq.FakeService.Request;
 import org.familyhq.TestDatabase;
+import org.familyhq.TestPeople;
+import org.familyhq.TestPeople.Browser;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,7 +24,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -32,13 +32,11 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 /** Connecting and reading Gmail, against a stand-in for Google. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-		properties = { "family-hq.made-up-people=true", "family-hq.google.client-id=test-client",
+		properties = { "family-hq.email.made-up=true", "family-hq.address=https://hq-test.example.com", "family-hq.google.client-id=test-client",
 				"family-hq.google.client-secret=test-secret",
 				"family-hq.google.token-key=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff" })
-@Import(TestDatabase.class)
+@Import({ TestDatabase.class, TestPeople.class })
 class GmailTests {
-
-	private static final UUID ALEX_ID = UUID.fromString("00000000-0000-4000-8000-00000000000a");
 
 	private static final FakeService google = start();
 
@@ -74,10 +72,17 @@ class GmailTests {
 
 	private RestTestClient client;
 
+	private Browser alex;
+
+	private Browser sam;
+
 	@BeforeEach
 	void setUp() {
 		client = RestTestClient.bindToServer().baseUrl("http://127.0.0.1:" + port).build();
 		jdbc.sql("DELETE FROM google_connection").update();
+		jdbc.sql("DELETE FROM device").update();
+		alex = Browser.signIn(client, "Alex");
+		sam = Browser.signIn(client, "Sam");
 		google.answerWith(request -> answer(request, GoogleClient.READ_ONLY));
 	}
 
@@ -113,20 +118,20 @@ class GmailTests {
 
 	@Test
 	void asksOnlyToReadEmail() {
-		String url = signInUrl("Alex");
+		String url = signInUrl(alex);
 		assertThat(url).startsWith("https://accounts.google.com/");
 		assertThat(URLDecoder.decode(url, StandardCharsets.UTF_8))
 				.contains("scope=https://www.googleapis.com/auth/gmail.readonly&",
-						"redirect_uri=http://127.0.0.1:8000/gmail-connected&");
+						"redirect_uri=https://hq-test.example.com/gmail-connected&");
 	}
 
 	@Test
 	void aConnectedMailboxCanBeSearchedAndRead() {
-		connect("Alex", stateFrom(signInUrl("Alex"))).expectStatus().isNoContent();
+		connect(alex, stateFrom(signInUrl(alex))).expectStatus().isNoContent();
 		assertThat(google.requests().getFirst().body()).isEqualTo("client_id=test-client&client_secret=test-secret"
 				+ "&grant_type=authorization_code&code=code-1"
-				+ "&redirect_uri=http%3A%2F%2F127.0.0.1%3A8000%2Fgmail-connected");
-		Mailbox mailbox = mailboxes.of(ALEX_ID).orElseThrow();
+				+ "&redirect_uri=https%3A%2F%2Fhq-test.example.com%2Fgmail-connected");
+		Mailbox mailbox = mailboxes.of(TestPeople.ALEX).orElseThrow();
 		assertThat(google.requests()).last().satisfies(request -> assertThat(request.body())
 				.endsWith("&grant_type=refresh_token&refresh_token=long-lived"));
 
@@ -143,17 +148,17 @@ class GmailTests {
 
 	@Test
 	void fetchesOnlyAsManyPagesAsNeeded() {
-		connect("Alex", stateFrom(signInUrl("Alex")));
+		connect(alex, stateFrom(signInUrl(alex)));
 		google.answerWith(request -> answer(request, GoogleClient.READ_ONLY));
 
-		assertThat(mailboxes.of(ALEX_ID).orElseThrow().search(List.of("receipt"), Instant.EPOCH).limit(2)).hasSize(2);
+		assertThat(mailboxes.of(TestPeople.ALEX).orElseThrow().search(List.of("receipt"), Instant.EPOCH).limit(2)).hasSize(2);
 
 		assertThat(google.requests()).noneMatch(request -> request.target().contains("pageToken"));
 	}
 
 	@Test
 	void thePermissionIsSavedEncrypted() {
-		connect("Alex", stateFrom(signInUrl("Alex")));
+		connect(alex, stateFrom(signInUrl(alex)));
 
 		byte[] saved = jdbc.sql("SELECT refresh_token FROM google_connection").query((row, n) -> row.getBytes(1)).single();
 		assertThat(new String(saved, StandardCharsets.ISO_8859_1)).doesNotContain("long-lived");
@@ -161,79 +166,112 @@ class GmailTests {
 
 	@Test
 	void onlyThePersonWhoStartedCanFinishAndOnlyOnce() {
-		String state = stateFrom(signInUrl("Alex"));
-		connect("Sam", state).expectStatus().isBadRequest();
-		connect("Alex", state).expectStatus().isBadRequest();
-		connect("Alex", "made-up").expectStatus().isBadRequest();
+		String state = stateFrom(signInUrl(alex));
+		connect(sam, state).expectStatus().isBadRequest();
+		connect(alex, state).expectStatus().isBadRequest();
+		connect(alex, "made-up").expectStatus().isBadRequest();
 
-		assertThat(jdbc.sql("SELECT count(*) FROM google_connection").query(Integer.class).single()).isZero();
+		assertThat(connections()).isZero();
+	}
+
+	@Test
+	void anotherDeviceCannotFinish() {
+		String state = stateFrom(signInUrl(alex));
+		connect(Browser.signIn(client, "Alex"), state).expectStatus().isBadRequest();
+
+		assertThat(connections()).isZero();
+	}
+
+	@Test
+	void theRequestCannotChooseWhereGoogleSendsTheAnswer() {
+		String url = urlFrom(client.get()
+				.uri("/api/email/google/sign-in?returnTo=https://evil.example/&redirect_uri=https://evil.example/")
+				.header("Authorization", "Bearer " + alex.token)
+				.header("Origin", "https://evil.example")
+				.header("X-Forwarded-Host", "evil.example")
+				.exchange());
+
+		assertThat(URLDecoder.decode(url, StandardCharsets.UTF_8)).doesNotContain("evil")
+				.contains("redirect_uri=https://hq-test.example.com/gmail-connected&");
+	}
+
+	@Test
+	void aSignedOutDeviceGetsNothingButTheConnectionStays() {
+		connect(alex, stateFrom(signInUrl(alex)));
+		String state = stateFrom(signInUrl(alex));
+		jdbc.sql("DELETE FROM device WHERE id = ?").param(alex.deviceId).update();
+
+		alex.get("/api/email/mailbox").expectStatus().isUnauthorized();
+		alex.get("/api/email/google/sign-in").expectStatus().isUnauthorized();
+		connect(alex, state).expectStatus().isUnauthorized();
+		alex.post("/api/email/google/disconnect", Map.of()).expectStatus().isUnauthorized();
+
+		assertThat(connections()).isEqualTo(1);
+		Browser.signIn(client, "Alex").get("/api/email/mailbox").expectBody().jsonPath("$.kind").isEqualTo("GMAIL");
 	}
 
 	@Test
 	void connectingFailsIfReadingEmailWasNotAllowed() {
 		google.answerWith(request -> answer(request, "openid"));
 
-		connect("Alex", stateFrom(signInUrl("Alex"))).expectStatus().isEqualTo(422);
+		connect(alex, stateFrom(signInUrl(alex))).expectStatus().isEqualTo(422);
 	}
 
 	@Test
 	void expiredPermissionMeansConnectingAgain() {
-		connect("Alex", stateFrom(signInUrl("Alex")));
+		connect(alex, stateFrom(signInUrl(alex)));
 		google.answerWith(request -> new Reply(400, "{\"error\":\"invalid_grant\"}"));
 
-		assertThatExceptionOfType(MailboxException.class).isThrownBy(() -> mailboxes.of(ALEX_ID))
+		assertThatExceptionOfType(MailboxException.class).isThrownBy(() -> mailboxes.of(TestPeople.ALEX))
 				.satisfies(ex -> assertThat(ex.mustReconnect()).isTrue());
 	}
 
 	@Test
 	void anOutageDoesNotMeanConnectingAgain() {
-		connect("Alex", stateFrom(signInUrl("Alex")));
+		connect(alex, stateFrom(signInUrl(alex)));
 		google.answerWith(request -> new Reply(503, "{}"));
 
-		assertThatExceptionOfType(MailboxException.class).isThrownBy(() -> mailboxes.of(ALEX_ID))
+		assertThatExceptionOfType(MailboxException.class).isThrownBy(() -> mailboxes.of(TestPeople.ALEX))
 				.satisfies(ex -> assertThat(ex.mustReconnect()).isFalse());
 	}
 
 	@Test
 	void eachPersonSeesOnlyTheirOwnConnectionAndDisconnectingTellsGoogle() {
-		connect("Alex", stateFrom(signInUrl("Alex")));
-		get("Alex", "/api/email/mailbox").expectBody().jsonPath("$.kind").isEqualTo("GMAIL").jsonPath("$.address")
+		connect(alex, stateFrom(signInUrl(alex)));
+		alex.get("/api/email/mailbox").expectBody().jsonPath("$.kind").isEqualTo("GMAIL").jsonPath("$.address")
 				.isEqualTo("alex@example.com");
-		get("Sam", "/api/email/mailbox").expectBody().jsonPath("$.kind").isEqualTo("MADE_UP").jsonPath("$.address")
+		sam.get("/api/email/mailbox").expectBody().jsonPath("$.kind").isEqualTo("MADE_UP").jsonPath("$.address")
 				.isEmpty();
 
-		client.post().uri("/api/email/google/disconnect").header("Authorization", bearer("Alex")).exchange()
-				.expectStatus().isNoContent();
+		sam.post("/api/email/google/disconnect", Map.of()).expectStatus().isNoContent();
+		alex.get("/api/email/mailbox").expectBody().jsonPath("$.kind").isEqualTo("GMAIL");
+		alex.post("/api/email/google/disconnect", Map.of()).expectStatus().isNoContent();
 
-		get("Alex", "/api/email/mailbox").expectBody().jsonPath("$.kind").isEqualTo("MADE_UP");
+		alex.get("/api/email/mailbox").expectBody().jsonPath("$.kind").isEqualTo("MADE_UP");
 		assertThat(google.requests()).anySatisfy(request -> {
 			assertThat(request.target()).isEqualTo("/revoke");
 			assertThat(request.body()).isEqualTo("token=long-lived");
 		});
 	}
 
-	private String signInUrl(String person) {
-		Map<?, ?> body = get(person, "/api/email/google/sign-in?returnTo=http://127.0.0.1:8000/gmail-connected")
-				.expectStatus().isOk().expectBody(Map.class).returnResult().getResponseBody();
-		return (String) body.get("url");
+	private static String signInUrl(Browser person) {
+		return urlFrom(person.get("/api/email/google/sign-in"));
+	}
+
+	private static String urlFrom(RestTestClient.ResponseSpec reply) {
+		return (String) reply.expectStatus().isOk().expectBody(Map.class).returnResult().getResponseBody().get("url");
 	}
 
 	private static String stateFrom(String url) {
 		return UriComponentsBuilder.fromUriString(url).build().getQueryParams().getFirst("state");
 	}
 
-	private RestTestClient.ResponseSpec connect(String person, String state) {
-		return client.post().uri("/api/email/google/connect").header("Authorization", bearer(person))
-				.contentType(MediaType.APPLICATION_JSON).body(Map.of("code", "code-1", "state", state)).exchange();
+	private static RestTestClient.ResponseSpec connect(Browser person, String state) {
+		return person.post("/api/email/google/connect", Map.of("code", "code-1", "state", state));
 	}
 
-	private RestTestClient.ResponseSpec get(String person, String path) {
-		return client.get().uri(path).header("Authorization", bearer(person)).exchange();
-	}
-
-	private String bearer(String name) {
-		return "Bearer " + client.post().uri("/api/made-up-people/token?name=" + name).exchange()
-				.expectBody(Map.class).returnResult().getResponseBody().get("token");
+	private int connections() {
+		return jdbc.sql("SELECT count(*) FROM google_connection").query(Integer.class).single();
 	}
 
 }

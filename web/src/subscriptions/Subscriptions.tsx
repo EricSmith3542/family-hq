@@ -1,7 +1,7 @@
 import { useQuery } from '@powersync/react'
 import { useState } from 'react'
+import type { Account } from '../account/account.ts'
 import type { Api } from '../api.ts'
-import type { Person } from '../sync/people.ts'
 import { EmailScan } from './EmailScan.tsx'
 import {
   FREQUENCY_LABELS,
@@ -18,7 +18,7 @@ type Action = 'confirm' | 'remove' | 'restore' | 'share'
  * What this person pays for, and what others have shared. The table comes from this
  * device's copy, so it can be seen offline. Changing it needs a connection.
  */
-export function Subscriptions({ api, person }: { api: Api; person: Person }) {
+export function Subscriptions({ api, account }: { api: Api; account: Account }) {
   const { data, isLoading, error } = useQuery<Subscription>(
     `SELECT s.*, owner.name AS owner_name, remover.name AS removed_by_name
      FROM subscription s
@@ -38,18 +38,22 @@ export function Subscriptions({ api, person }: { api: Api; person: Person }) {
     return changed[id] === version
   }
 
-  async function act(subscription: Subscription, action: Action, details = {}) {
+  async function act(subscription: Subscription, action: Action) {
     setChanged((before) => ({ ...before, [subscription.id]: subscription.version }))
     try {
       await api.post(`/api/subscriptions/${subscription.id}/${action}`, {
         version: subscription.version,
-        ...details,
       })
       setFailed(false)
     } catch {
       setChanged((before) => ({ ...before, [subscription.id]: -1 })) // Matches no version.
       setFailed(true)
     }
+  }
+
+  function share(subscription: Subscription) {
+    const question = `Share “${subscription.name}” with everyone? It cannot be made private again.`
+    if (window.confirm(question)) void act(subscription, 'share')
   }
 
   const removed = data.filter((subscription) => subscription.removed_at)
@@ -90,13 +94,13 @@ export function Subscriptions({ api, person }: { api: Api; person: Person }) {
             </thead>
             <tbody>
               {active.map(({ subscription, renewal }) => {
-                const isMine = subscription.owner_name === person
+                const isMine = subscription.owner_id === account.memberId
                 return (
                   <tr key={subscription.id}>
                     <th scope="row">
                       {subscription.name}
                       {!isMine && <small>Shared by {subscription.owner_name}</small>}
-                      {isMine && subscription.shared === 1 && <small>Shared with everyone</small>}
+                      {isMine && <small>{subscription.private_to ? 'Private' : 'Shared with everyone'}</small>}
                       {!subscription.confirmed_at && <small>Not checked yet</small>}
                     </th>
                     <td>{formatCost(subscription.cost, subscription.currency) ?? 'Unknown'}</td>
@@ -117,14 +121,14 @@ export function Subscriptions({ api, person }: { api: Api; person: Person }) {
                           Looks right
                         </button>
                       )}
-                      {isMine && (
+                      {subscription.private_to && (
                         <button
                           type="button"
-                          aria-label={`${subscription.shared ? 'Stop sharing' : 'Share'} ${subscription.name}`}
+                          aria-label={`Share ${subscription.name}`}
                           disabled={isWaiting(subscription)}
-                          onClick={() => act(subscription, 'share', { shared: !subscription.shared })}
+                          onClick={() => share(subscription)}
                         >
-                          {subscription.shared ? 'Stop sharing' : 'Share'}
+                          Share
                         </button>
                       )}
                       <button

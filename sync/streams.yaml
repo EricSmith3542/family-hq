@@ -1,12 +1,27 @@
 # What each person's devices receive. This is a privacy boundary: anything selected
-# here is copied to the device. auth.user_id() comes from the signed token.
+# here is copied to the device. auth.user_id() and the device come from the signed token.
+#
+# Every stream must check that the device is still signed in. When someone signs it out,
+# the service then stops sending and also removes what it sent before.
 config:
   edition: 3
 
 streams:
   shared_list:
     auto_subscribe: true
-    query: SELECT id, title, done, version FROM list_item WHERE deleted_at IS NULL
+    query: >-
+      SELECT id, title, done, version, private_to, added_by, changed_by, changed_at
+      FROM list_item
+      WHERE deleted_at IS NULL AND private_to IS NULL
+        AND auth.parameter('device') IN (SELECT id FROM device)
+
+  my_private_list:
+    auto_subscribe: true
+    query: >-
+      SELECT id, title, done, version, private_to, added_by, changed_by, changed_at
+      FROM list_item
+      WHERE deleted_at IS NULL AND private_to = auth.user_id()
+        AND auth.parameter('device') IN (SELECT id FROM device)
 
   my_notices:
     auto_subscribe: true
@@ -14,25 +29,35 @@ streams:
       SELECT id, kind, item_title, other_name, created_at, item_id, item_done, item_version
       FROM notice
       WHERE member_id = auth.user_id() AND dismissed_at IS NULL
+        AND auth.parameter('device') IN (SELECT id FROM device)
 
-  # Only to show who shared or removed something.
-  household:
-    auto_subscribe: true
-    query: SELECT id, name FROM household_member
-
-  # Found in this person's own email. Private unless they share it.
-  my_subscriptions:
+  # Names, to show who added or changed something.
+  people:
     auto_subscribe: true
     query: >-
-      SELECT id, owner_id, shared, name, cost, currency, frequency, renewal_date, renewal_estimated,
+      SELECT id, name FROM household_member
+      WHERE auth.parameter('device') IN (SELECT id FROM device)
+
+  # Disappears when this device is signed out, which is how the app notices at once.
+  this_device:
+    auto_subscribe: true
+    query: SELECT id FROM device WHERE id = auth.parameter('device')
+
+  # Found in one person's email, and visible only to them until they share it.
+  my_private_subscriptions:
+    auto_subscribe: true
+    query: >-
+      SELECT id, owner_id, private_to, name, cost, currency, frequency, renewal_date, renewal_estimated,
         active, last_email_at, confirmed_at, removed_at, removed_by, version
       FROM subscription
-      WHERE owner_id = auth.user_id()
+      WHERE private_to = auth.user_id()
+        AND auth.parameter('device') IN (SELECT id FROM device)
 
   shared_subscriptions:
     auto_subscribe: true
     query: >-
-      SELECT id, owner_id, shared, name, cost, currency, frequency, renewal_date, renewal_estimated,
+      SELECT id, owner_id, private_to, name, cost, currency, frequency, renewal_date, renewal_estimated,
         active, last_email_at, confirmed_at, removed_at, removed_by, version
       FROM subscription
-      WHERE shared = TRUE
+      WHERE private_to IS NULL
+        AND auth.parameter('device') IN (SELECT id FROM device)

@@ -21,7 +21,8 @@ class Subscription {
 
 	private final UUID ownerId;
 
-	private boolean shared;
+	/** The only person who can see it, or null when shared. */
+	private UUID privateTo;
 
 	private final String name;
 
@@ -67,6 +68,7 @@ class Subscription {
 	static Subscription found(UUID ownerId, Finding finding) {
 		Subscription subscription = new Subscription(UUID.randomUUID(), ownerId, finding.name(), finding.active(),
 				finding.sender(), finding.lastEmailAt(), Instant.now(), 1);
+		subscription.privateTo = ownerId;
 		subscription.fillGaps(finding);
 		return subscription;
 	}
@@ -167,19 +169,16 @@ class Subscription {
 		}
 	}
 
-	void share(boolean withHousehold) {
-		if (shared != withHousehold) {
-			shared = withHousehold;
+	/** There is no way back, because others may be using it by then. See decision 0005. */
+	void share() {
+		if (privateTo != null) {
+			privateTo = null;
 			version++;
 		}
 	}
 
-	boolean isOwnedBy(UUID memberId) {
-		return ownerId.equals(memberId);
-	}
-
 	boolean isVisibleTo(UUID memberId) {
-		return shared || isOwnedBy(memberId);
+		return privateTo == null || privateTo.equals(memberId);
 	}
 
 	int version() {

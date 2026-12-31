@@ -45,8 +45,8 @@ class GoogleConnections {
 	}
 
 	/** Swaps the code from Google's page for lasting permission. Returns false if it was not given. */
-	boolean connect(UUID memberId, String code, String redirectUri) {
-		GoogleClient.Permission permission = google.exchange(code, redirectUri);
+	boolean connect(UUID memberId, String code) {
+		GoogleClient.Permission permission = google.exchange(code);
 		if (!permission.lastsAndCanReadEmail()) {
 			return false;
 		}

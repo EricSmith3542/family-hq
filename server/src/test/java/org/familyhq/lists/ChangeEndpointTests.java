@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.familyhq.TestDatabase;
+import org.familyhq.TestPeople;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,12 +17,9 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.client.RestTestClient;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-		properties = "family-hq.made-up-people=true")
-@Import(TestDatabase.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import({ TestDatabase.class, TestPeople.class })
 class ChangeEndpointTests {
-
-	private static final String SAM_ID = "00000000-0000-4000-8000-00000000000b";
 
 	@LocalServerPort
 	private int port;
@@ -47,6 +45,17 @@ class ChangeEndpointTests {
 	}
 
 	@Test
+	void recordsWhoMadeAChangeAndFromWhichDevice() {
+		TestPeople.Browser sam = TestPeople.Browser.signIn(client, "Sam");
+		UUID item = UUID.randomUUID();
+		send(sam.token, createItem(item)).expectStatus().isNoContent();
+
+		assertThat(jdbc.sql("SELECT member_id || ' ' || device_id || ' ' || type FROM saved_change WHERE target_id = ?")
+				.param(item).query(String.class).single())
+				.isEqualTo(TestPeople.SAM + " " + sam.deviceId + " CREATE");
+	}
+
+	@Test
 	void refusesChangesWithoutAValidToken() {
 		String token = tokenFor("Alex");
 		String[] parts = token.split("\\.");
@@ -62,8 +71,8 @@ class ChangeEndpointTests {
 	@Test
 	void nobodyCanDismissAnotherPersonsNotice() {
 		UUID notice = UUID.randomUUID();
-		jdbc.sql("INSERT INTO notice (id, member_id, kind, item_title) VALUES (?, ?::uuid, 'REJECTED', 'x')")
-				.params(notice, SAM_ID).update();
+		jdbc.sql("INSERT INTO notice (id, member_id, kind, item_title) VALUES (?, ?, 'REJECTED', 'x')")
+				.params(notice, TestPeople.SAM).update();
 
 		send(tokenFor("Alex"), change(notice, "DISMISS_NOTICE")).expectStatus().isNoContent();
 		assertThat(isDismissed(notice)).isFalse();
@@ -89,19 +98,17 @@ class ChangeEndpointTests {
 	}
 
 	private static Map<String, Object> createItem(UUID item) {
-		return Map.of("deviceId", UUID.randomUUID(), "changes", java.util.List.of(Map.of("id", UUID.randomUUID(),
+		return Map.of("changes", java.util.List.of(Map.of("id", UUID.randomUUID(),
 				"type", "CREATE", "targetId", item, "seenVersion", 0, "title", "Milk", "done", false)));
 	}
 
 	private static Map<String, Object> change(UUID target, String type) {
-		return Map.of("deviceId", UUID.randomUUID(), "changes", java.util.List.of(
+		return Map.of("changes", java.util.List.of(
 				Map.of("id", UUID.randomUUID(), "type", type, "targetId", target, "seenVersion", 0)));
 	}
 
-	@SuppressWarnings("unchecked")
 	private String tokenFor(String name) {
-		return (String) client.post().uri("/api/made-up-people/token?name=" + name).exchange()
-				.expectBody(Map.class).returnResult().getResponseBody().get("token");
+		return TestPeople.Browser.signIn(client, name).token;
 	}
 
 }

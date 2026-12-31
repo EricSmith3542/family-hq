@@ -9,6 +9,11 @@ export default defineConfig({
       // Asks before switching to a new version, so nobody loses what they are typing.
       registerType: 'prompt',
       injectRegister: false,
+      // Our own service worker, because it also shows notifications.
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      // Never rename this. Installed copies look for updates at /sw.js.
+      filename: 'sw.ts',
       manifest: {
         id: '/',
         name: 'Family HQ',
@@ -24,14 +29,13 @@ export default defineConfig({
           { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: {
+      injectManifest: {
         // Keep the page itself for offline use, including SQLite, the on-device
-        // database. Requests to the server are never kept here.
+        // database.
         globPatterns: ['**/*.{html,js,css,svg,png}', 'assets/wa-sqlite-*.wasm'],
         // Builds of SQLite this app does not use.
         globIgnores: ['**/*wa-sqlite-async-*', '**/mc-wa-sqlite-*'],
         maximumFileSizeToCacheInBytes: 3_000_000,
-        navigateFallbackDenylist: [/^\/(actuator|api|sync)\b/],
       },
     }),
   ],
@@ -41,11 +45,11 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     // The browser talks to one address, and Vite passes these requests on to the
-    // whole app running in Docker.
+    // preview copy running in Docker.
     proxy: Object.fromEntries(
       ['/actuator', '/api', '/sync', '/write-checkpoint2.json'].map((path) => [
         path,
-        process.env.APP_URL ?? 'http://127.0.0.1:8000',
+        process.env.APP_URL ?? 'http://localhost:8003',
       ]),
     ),
   },

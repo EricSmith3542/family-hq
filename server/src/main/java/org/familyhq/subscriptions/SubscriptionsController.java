@@ -5,6 +5,7 @@ import java.util.UUID;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 
+import org.familyhq.identity.SignedIn;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -31,9 +32,6 @@ class SubscriptionsController {
 	record Seen(@NotNull Integer version) {
 	}
 
-	record Sharing(@NotNull Integer version, @NotNull Boolean shared) {
-	}
-
 	@PostMapping("/confirm")
 	void confirm(@PathVariable UUID id, @Valid @RequestBody Seen seen, @AuthenticationPrincipal Jwt token) {
 		subscriptions.confirm(id, seen.version(), memberId(token));
@@ -50,12 +48,12 @@ class SubscriptionsController {
 	}
 
 	@PostMapping("/share")
-	void share(@PathVariable UUID id, @Valid @RequestBody Sharing sharing, @AuthenticationPrincipal Jwt token) {
-		subscriptions.share(id, sharing.version(), memberId(token), sharing.shared());
+	void share(@PathVariable UUID id, @Valid @RequestBody Seen seen, @AuthenticationPrincipal Jwt token) {
+		subscriptions.share(id, seen.version(), memberId(token));
 	}
 
 	private static UUID memberId(Jwt token) {
-		return UUID.fromString(token.getSubject());
+		return SignedIn.from(token).memberId();
 	}
 
 }

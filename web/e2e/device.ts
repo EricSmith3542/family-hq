@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { PASSWORD } from './accounts.ts'
 import { type Browser, type BrowserContext, expect, type Page } from '@playwright/test'
 
 /** One person's device: a browser with its own storage. */
@@ -11,12 +12,28 @@ export class Device {
     this.page = page
   }
 
-  static async open(browser: Browser, person: 'alex' | 'sam') {
+  static async open(
+    browser: Browser,
+    person: 'Alex' | 'Sam',
+    prepare?: (context: BrowserContext) => Promise<void>,
+  ) {
     const context = await browser.newContext()
+    await prepare?.(context)
     const device = new Device(context, await context.newPage())
-    await device.page.goto(`/?as=${person}`)
+    await device.page.goto('/')
+    await device.signIn(person)
     await expect(device.sync).toHaveText('Up to date.')
     return device
+  }
+
+  /** A name of its own, to find it in the list of devices. */
+  readonly name = unique('Test browser')
+
+  async signIn(person: string, password = PASSWORD) {
+    await this.page.getByLabel('Name', { exact: true }).fill(person)
+    await this.page.getByLabel('Password').fill(password)
+    await this.page.getByLabel('Name for this device').fill(this.name)
+    await this.page.getByRole('button', { name: 'Sign in' }).click()
   }
 
   get sync() {
@@ -34,11 +51,12 @@ export class Device {
 
   /** The titles of all items containing this text. */
   titles(text: string) {
-    return this.page.locator('.items li').filter({ hasText: text }).locator('label')
+    return this.page.locator('.items li').filter({ hasText: text }).locator('.title')
   }
 
-  async add(title: string) {
+  async add(title: string, isPrivate = false) {
     await this.page.getByLabel('New item').fill(title)
+    if (isPrivate) await this.page.locator('.add-item').getByLabel('Private').check()
     await this.page.getByRole('button', { name: 'Add' }).click()
     await expect(this.item(title)).toBeVisible()
   }
@@ -61,13 +79,17 @@ export class Device {
   }
 
   async goOffline() {
-    await this.page.getByLabel('Pretend to be offline').check()
+    await this.page.evaluate(() => navigator.serviceWorker.ready)
+    await this.context.setOffline(true)
+    // Playwright blocks only new connections. Reloading closes the one already open.
+    await this.page.reload()
     await expect(this.sync).toContainText('Offline')
   }
 
   async reconnect() {
-    await this.page.getByLabel('Pretend to be offline').uncheck()
-    await expect(this.sync).toHaveText('Up to date.')
+    await this.context.setOffline(false)
+    // The app tries again every few seconds, first to connect and then to send.
+    await expect(this.sync).toHaveText('Up to date.', { timeout: 30_000 })
   }
 }
 
@@ -78,6 +100,38 @@ export function sql(statement: string) {
     ['exec', 'family-hq-test-database-1', 'psql', '-U', 'familyhq', '-Atc', statement],
     { encoding: 'utf8' },
   ).trim()
+}
+
+/** Everything in this browser's own copy of the data, as raw text. */
+export async function storedOnDevice(page: Page) {
+  return page.evaluate(async () => {
+    let text = ''
+    async function read(folder: FileSystemDirectoryHandle) {
+      for await (const entry of folder.values()) {
+        if (entry.kind === 'directory') await read(entry as FileSystemDirectoryHandle)
+        else text += await (await (entry as FileSystemFileHandle).getFile()).text()
+      }
+    }
+    await read(await navigator.storage.getDirectory())
+    return text
+  })
+}
+
+/** Collects everything the sync service sends for this token. */
+export async function listenToSync(token: string) {
+  const abort = new AbortController()
+  const response = await fetch('http://127.0.0.1:8001/sync/stream', {
+    method: 'POST',
+    signal: abort.signal,
+    headers: { 'Content-Type': 'application/json', Authorization: `Token ${token}` },
+    body: JSON.stringify({ buckets: [], include_checksum: true, raw_data: true }),
+  })
+  let text = ''
+  const decoder = new TextDecoder()
+  void (async () => {
+    for await (const part of response.body!) text += decoder.decode(part, { stream: true })
+  })().catch(() => {}) // Ends when stopped.
+  return { received: () => text, stop: () => abort.abort() }
 }
 
 let count = 0

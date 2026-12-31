@@ -2,10 +2,13 @@ package org.familyhq.subscriptions;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import org.familyhq.TestDatabase;
+import org.familyhq.TestPeople;
+import org.familyhq.TestPeople.Browser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,11 +21,14 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 
 /** What each person may see and do. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-		properties = { "family-hq.made-up-people=true", "family-hq.subscriptions.check-every=1h" })
-@Import(TestDatabase.class)
+		properties = "family-hq.subscriptions.check-every=1h")
+@Import({ TestDatabase.class, TestPeople.class })
 class SubscriptionEndpointTests {
 
-	private static final UUID ALEX_ID = UUID.fromString("00000000-0000-4000-8000-00000000000a");
+	private static final Map<String, Object> SATURDAYS = Map.of("repeats", "WEEKLY", "dayOfWeek", 6, "timeOfDay",
+			"09:30", "timeZone", "America/Denver");
+
+	private static final List<String> ACTIONS = List.of("confirm", "remove", "restore", "share");
 
 	@LocalServerPort
 	private int port;
@@ -32,76 +38,116 @@ class SubscriptionEndpointTests {
 
 	private RestTestClient client;
 
+	private Browser alex;
+
+	private Browser sam;
+
 	/** Found in Alex's email. */
 	private final UUID streamly = UUID.randomUUID();
 
 	@BeforeEach
 	void setUp() {
 		client = RestTestClient.bindToServer().baseUrl("http://127.0.0.1:" + port).build();
-		jdbc.sql("DELETE FROM subscription").update();
+		for (String table : List.of("device", "email_scan", "subscription")) {
+			jdbc.sql("DELETE FROM " + table).update();
+		}
 		jdbc.sql("""
-				INSERT INTO subscription (id, owner_id, name, active, sender, last_email_at)
-				VALUES (?, ?, 'Streamly', true, 'billing@streamly.example', now())
-				""").params(streamly, ALEX_ID).update();
+				INSERT INTO subscription (id, owner_id, private_to, name, active, sender, last_email_at)
+				VALUES (:id, :alex, :alex, 'Streamly', true, 'billing@streamly.example', now())
+				""").param("id", streamly).param("alex", TestPeople.ALEX).update();
+		alex = Browser.signIn(client, "Alex");
+		sam = Browser.signIn(client, "Sam");
 	}
 
 	@Test
 	void nobodyElseCanTouchAPrivateOne() {
-		for (String action : new String[] { "confirm", "remove", "restore" }) {
-			act("Sam", action, Map.of("version", 1)).expectStatus().isNotFound();
+		for (String action : ACTIONS) {
+			act(sam, action, 1).expectStatus().isNotFound();
 		}
-		act("Sam", "share", Map.of("version", 1, "shared", true)).expectStatus().isNotFound();
-		client.post().uri("/api/subscriptions/{id}/remove", streamly).contentType(MediaType.APPLICATION_JSON)
-				.body(Map.of("version", 1)).exchange().expectStatus().isUnauthorized();
+		act(alex, "remove", 1).expectStatus().isNoContent();
+		// Removing it does not reveal it either.
+		for (String action : ACTIONS) {
+			act(sam, action, 2).expectStatus().isNotFound();
+		}
+		assertThat(version()).isEqualTo(2);
+		assertThat(removedBy()).isEqualTo("Alex");
 
-		assertThat(jdbc.sql("SELECT version FROM subscription").query(Integer.class).single()).isEqualTo(1);
+		act(alex, "restore", 2).expectStatus().isNoContent();
+		act(sam, "remove", 3).expectStatus().isNotFound();
 	}
 
 	@Test
-	void aSharedOneCanBeChangedByAnyoneButUnsharedOnlyByItsOwner() {
-		act("Alex", "share", Map.of("version", 1, "shared", true)).expectStatus().isNoContent();
-		act("Sam", "confirm", Map.of("version", 2)).expectStatus().isNoContent();
-		act("Sam", "share", Map.of("version", 3, "shared", false)).expectStatus().isForbidden();
-		act("Sam", "remove", Map.of("version", 3)).expectStatus().isNoContent();
+	void aSharedOneCanBeChangedByAnyoneAndStaysShared() {
+		act(alex, "share", 1).expectStatus().isNoContent();
+		act(sam, "confirm", 2).expectStatus().isNoContent();
+		act(sam, "remove", 3).expectStatus().isNoContent();
 		assertThat(removedBy()).isEqualTo("Sam");
 
-		act("Alex", "restore", Map.of("version", 4)).expectStatus().isNoContent();
+		act(alex, "restore", 4).expectStatus().isNoContent();
 		assertThat(removedBy()).isNull();
+		act(sam, "share", 5).expectStatus().isNoContent();
+		assertThat(jdbc.sql("SELECT private_to IS NULL AND owner_id = ? FROM subscription").param(TestPeople.ALEX)
+				.query(Boolean.class).single()).isTrue();
 	}
 
 	@Test
 	void nothingIsRemovedByAPersonWhoHasNotSeenTheLatestChange() {
-		act("Alex", "share", Map.of("version", 1, "shared", true));
-		act("Sam", "confirm", Map.of("version", 2));
+		act(alex, "share", 1);
+		act(sam, "confirm", 2);
 
-		act("Alex", "remove", Map.of("version", 2)).expectStatus().isEqualTo(409);
+		act(alex, "remove", 2).expectStatus().isEqualTo(409);
 		assertThat(removedBy()).isNull();
 	}
 
 	@Test
-	void savesAScheduleForThePersonInTheToken() {
-		post("Alex", "/api/email-scan/schedule",
-				Map.of("repeats", "WEEKLY", "dayOfWeek", 6, "timeOfDay", "09:30", "timeZone", "America/Denver"))
-				.expectStatus().isNoContent();
+	void eachPersonSeesAndChangesOnlyTheirOwnScan() {
+		alex.post("/api/email-scan/schedule", SATURDAYS).expectStatus().isNoContent();
+		alex.post("/api/email-scan/start", Map.of()).expectStatus().isNoContent();
 
-		client.get().uri("/api/email-scan").header("Authorization", bearer("Alex")).exchange().expectBody()
+		alex.get("/api/email-scan").expectBody()
 				.jsonPath("$.schedule.repeats").isEqualTo("WEEKLY")
 				.jsonPath("$.schedule.dayOfWeek").isEqualTo(6)
 				.jsonPath("$.schedule.timeZone").isEqualTo("America/Denver")
 				.jsonPath("$.nextScanAt").isNotEmpty()
 				.jsonPath("$.aiSetUp").isEqualTo(false);
-		client.get().uri("/api/email-scan").header("Authorization", bearer("Sam")).exchange().expectBody()
-				.jsonPath("$.schedule.repeats").isEqualTo("OFF");
+		sam.get("/api/email-scan").expectBody()
+				.jsonPath("$.schedule.repeats").isEqualTo("OFF")
+				.jsonPath("$.nextScanAt").isEmpty();
+
+		sam.post("/api/email-scan/schedule", Map.of("repeats", "OFF", "dayOfWeek", 1, "timeOfDay", "07:00", "timeZone",
+				"UTC")).expectStatus().isNoContent();
+		alex.get("/api/email-scan").expectBody().jsonPath("$.schedule.repeats").isEqualTo("WEEKLY");
 	}
 
 	@Test
 	void refusesAScheduleThatMakesNoSense() {
-		post("Alex", "/api/email-scan/schedule",
+		alex.post("/api/email-scan/schedule",
 				Map.of("repeats", "WEEKLY", "dayOfWeek", 8, "timeOfDay", "09:30", "timeZone", "America/Denver"))
 				.expectStatus().isBadRequest();
-		post("Alex", "/api/email-scan/schedule",
+		alex.post("/api/email-scan/schedule",
 				Map.of("repeats", "DAILY", "dayOfWeek", 1, "timeOfDay", "09:30", "timeZone", "Mars/Crater"))
 				.expectStatus().isBadRequest();
+	}
+
+	@Test
+	void aSignedOutDeviceGetsNothing() {
+		jdbc.sql("DELETE FROM device WHERE id = ?").param(alex.deviceId).update();
+
+		for (String action : ACTIONS) {
+			act(alex, action, 1).expectStatus().isUnauthorized();
+		}
+		alex.get("/api/email-scan").expectStatus().isUnauthorized();
+		alex.post("/api/email-scan/schedule", SATURDAYS).expectStatus().isUnauthorized();
+		alex.post("/api/email-scan/start", Map.of()).expectStatus().isUnauthorized();
+		client.post().uri("/api/subscriptions/{id}/remove", streamly).contentType(MediaType.APPLICATION_JSON)
+				.body(Map.of("version", 1)).exchange().expectStatus().isUnauthorized();
+
+		assertThat(version()).isEqualTo(1);
+		assertThat(jdbc.sql("SELECT count(*) FROM email_scan").query(Integer.class).single()).isZero();
+	}
+
+	private int version() {
+		return jdbc.sql("SELECT version FROM subscription").query(Integer.class).single();
 	}
 
 	private String removedBy() {
@@ -109,18 +155,8 @@ class SubscriptionEndpointTests {
 				.query(String.class).list().getFirst();
 	}
 
-	private RestTestClient.ResponseSpec act(String person, String action, Map<String, Object> body) {
-		return post(person, "/api/subscriptions/" + streamly + "/" + action, body);
-	}
-
-	private RestTestClient.ResponseSpec post(String person, String path, Map<String, Object> body) {
-		return client.post().uri(path).header("Authorization", bearer(person)).contentType(MediaType.APPLICATION_JSON)
-				.body(body).exchange();
-	}
-
-	private String bearer(String name) {
-		return "Bearer " + client.post().uri("/api/made-up-people/token?name=" + name).exchange()
-				.expectBody(Map.class).returnResult().getResponseBody().get("token");
+	private RestTestClient.ResponseSpec act(Browser person, String action, int version) {
+		return person.post("/api/subscriptions/" + streamly + "/" + action, Map.of("version", version));
 	}
 
 }

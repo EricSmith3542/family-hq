@@ -73,6 +73,8 @@ class EmailScans {
 	/**
 	 * Marks the longest overdue scan as running, and plans the one after it. A scan missed
 	 * while the server was off happens once when it is back, however many were missed.
+	 * Someone who is signed out everywhere is left out until they sign in again, because
+	 * they could not see or stop it.
 	 *
 	 * @return whose email to scan
 	 */
@@ -80,6 +82,7 @@ class EmailScans {
 	public Optional<UUID> startDue() {
 		Optional<UUID> due = jdbc.sql("""
 				SELECT member_id FROM email_scan WHERE next_scan_at <= now() AND started_at IS NULL
+					AND EXISTS (SELECT FROM device WHERE device.member_id = email_scan.member_id)
 				ORDER BY next_scan_at LIMIT 1 FOR UPDATE SKIP LOCKED
 				""").query(UUID.class).optional();
 		due.ifPresent(memberId -> jdbc

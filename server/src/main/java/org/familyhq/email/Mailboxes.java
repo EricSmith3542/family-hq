@@ -12,11 +12,12 @@ public class Mailboxes {
 
 	private final GoogleConnections google;
 
-	private final boolean madeUpPeople;
+	/** Never in the real app, where people would mistake it for their own email. */
+	private final boolean madeUpEmail;
 
-	Mailboxes(GoogleConnections google, @Value("${family-hq.made-up-people}") boolean madeUpPeople) {
+	Mailboxes(GoogleConnections google, @Value("${family-hq.email.made-up}") boolean madeUpEmail) {
 		this.google = google;
-		this.madeUpPeople = madeUpPeople;
+		this.madeUpEmail = madeUpEmail;
 	}
 
 	/**
@@ -26,8 +27,7 @@ public class Mailboxes {
 	 */
 	public Optional<Mailbox> of(UUID memberId) {
 		Optional<Mailbox> gmail = google.mailbox(memberId);
-		// Made-up people have made-up email until a real mailbox is connected.
-		return gmail.isEmpty() && madeUpPeople ? Optional.of(new MadeUpMailbox()) : gmail;
+		return gmail.isEmpty() && madeUpEmail ? Optional.of(new MadeUpMailbox()) : gmail;
 	}
 
 	enum Kind {
@@ -38,7 +38,7 @@ public class Mailboxes {
 		if (google.address(memberId).isPresent()) {
 			return Kind.GMAIL;
 		}
-		return madeUpPeople ? Kind.MADE_UP : Kind.NONE;
+		return madeUpEmail ? Kind.MADE_UP : Kind.NONE;
 	}
 
 }

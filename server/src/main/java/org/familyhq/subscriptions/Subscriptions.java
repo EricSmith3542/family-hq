@@ -79,13 +79,8 @@ class Subscriptions {
 	}
 
 	@Transactional
-	public void share(UUID id, int seenVersion, UUID memberId, boolean shared) {
-		change(id, seenVersion, memberId, subscription -> {
-			if (!subscription.isOwnedBy(memberId)) {
-				throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-			}
-			subscription.share(shared);
-		});
+	public void share(UUID id, int seenVersion, UUID memberId) {
+		change(id, seenVersion, memberId, Subscription::share);
 	}
 
 	/**

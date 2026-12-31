@@ -28,9 +28,18 @@ class ListItem {
 	@Embedded.Empty(prefix = "done_")
 	private Stamp doneStamp;
 
-	/** Set when someone brings the item back after it was deleted. */
+	/** Set when someone brings the item back after it was deleted, or shares it. */
 	@Embedded.Nullable(prefix = "kept_")
 	private Stamp keptStamp;
+
+	/** The only person who can see it, or null when it is shared. */
+	private UUID privateTo;
+
+	private UUID addedBy;
+
+	private UUID changedBy;
+
+	private Instant changedAt;
 
 	private Instant deletedAt;
 
@@ -51,14 +60,23 @@ class ListItem {
 		this.doneStamp = doneStamp;
 	}
 
-	static ListItem create(UUID id, String title, boolean done, int version, Editor editor) {
+	static ListItem create(UUID id, String title, boolean done, int version, Editor editor, boolean isPrivate) {
 		Stamp stamp = editor.stamp(version);
-		return new ListItem(id, title, done, version, stamp, stamp);
+		ListItem item = new ListItem(id, title, done, version, stamp, stamp);
+		item.privateTo = isPrivate ? editor.memberId() : null;
+		item.addedBy = editor.memberId();
+		item.recordChange(editor);
+		return item;
+	}
+
+	private void recordChange(Editor editor) {
+		changedBy = editor.memberId();
+		changedAt = Instant.now();
 	}
 
 	/** A separate item holding one person's version, when two people's edits clash. */
 	ListItem copyFor(Editor editor, int seenVersion) {
-		ListItem copy = create(UUID.randomUUID(), title, done, 1, editor);
+		ListItem copy = create(UUID.randomUUID(), title, done, 1, editor, isPrivate());
 		copy.copyOf = id;
 		copy.copiedBy = editor.memberId();
 		copy.copiedFromVersion = seenVersion;
@@ -81,6 +99,7 @@ class ListItem {
 			done = newDone;
 			doneStamp = editor.stamp(version);
 		}
+		recordChange(editor);
 	}
 
 	/** Adds a name to the title. Not a change by a person, so the stamp stays as it is. */
@@ -105,6 +124,20 @@ class ListItem {
 		deletedBy = null;
 		version++;
 		keptStamp = editor.stamp(version);
+		recordChange(editor);
+	}
+
+	/**
+	 * Lets everyone see a private item. This counts as using it, so a late deletion from
+	 * another of the owner's devices does not take it away again.
+	 */
+	void share(Editor editor) {
+		if (isPrivate()) {
+			privateTo = null;
+			version++;
+			keptStamp = editor.stamp(version);
+			recordChange(editor);
+		}
 	}
 
 	/**
@@ -136,6 +169,14 @@ class ListItem {
 				.filter(stamp -> !Objects.equals(stamp.deviceId(), editor.deviceId()))
 				.max((a, b) -> Integer.compare(a.version(), b.version()))
 				.orElse(null);
+	}
+
+	boolean isPrivate() {
+		return privateTo != null;
+	}
+
+	boolean isVisibleTo(UUID memberId) {
+		return privateTo == null || privateTo.equals(memberId);
 	}
 
 	boolean isDeleted() {

@@ -1,0 +1,10 @@
+# Add this after compose.preview.yaml to let the preview copy use the AI key and Google
+# project in .env. The AI is then billed, and real email can be connected. See README.md.
+services:
+  server:
+    environment:
+      FAMILY_HQ_AI_API_KEY: ${AI_API_KEY:-}
+      FAMILY_HQ_AI_BASE_URL: https://api.anthropic.com
+      FAMILY_HQ_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      FAMILY_HQ_GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      FAMILY_HQ_GOOGLE_TOKEN_KEY: ${GOOGLE_TOKEN_KEY:-}

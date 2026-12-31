@@ -1,11 +1,10 @@
--- V4 belongs to reminders, which were built at the same time on another branch.
-
 -- What someone pays for regularly, as found in their email.
 CREATE TABLE subscription (
     id                uuid          PRIMARY KEY,
-    -- Whose email it was found in. Only they can see it, unless they share it.
+    -- Whose email it was found in.
     owner_id          uuid          NOT NULL REFERENCES household_member,
-    shared            boolean       NOT NULL DEFAULT false,
+    -- The owner at first, and empty once they share it.
+    private_to        uuid          REFERENCES household_member CHECK (private_to = owner_id),
     name              text          NOT NULL CHECK (length(name) BETWEEN 1 AND 100),
     -- Empty when the emails do not say.
     cost              numeric(12,2) CHECK (cost >= 0),
