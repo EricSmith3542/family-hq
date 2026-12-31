@@ -62,16 +62,16 @@ services:
 
   web:
     build: ./web
-    ports:
-      # Only from this computer.
-      - "127.0.0.1:8000:8000"
+    # No port is published. The only way in is the https service below.
+    environment:
+      APP_HOST: hq-test.${APP_DOMAIN:-invalid}
     depends_on:
       server:
         condition: service_healthy
       sync:
         condition: service_healthy
 
-  # Optional: lets your other devices in through Tailscale. See README.md.
+  # The way in, for every device, through Tailscale. Set up in .env. See README.md.
   https:
     profiles: [https]
     build: ./https

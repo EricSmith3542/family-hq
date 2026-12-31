@@ -10,4 +10,4 @@ COPY Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/dist /srv
 USER nobody
 HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --start-interval=1s \
-  CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/"]
+  CMD wget -q -O /dev/null --header "Host: $APP_HOST" http://127.0.0.1:8000/

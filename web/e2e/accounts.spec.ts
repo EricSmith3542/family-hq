@@ -1,3 +1,4 @@
+import { get } from 'node:http'
 import { expect, type Page, test } from '@playwright/test'
 import { PASSWORD } from './accounts.ts'
 import { Device, sql, unique } from './device.ts'
@@ -241,4 +242,16 @@ test('a new device appears in the open list by itself', async ({ browser }) => {
 
   const second = await Device.open(browser, 'Alex')
   await expect(first.page.getByText(second.name)).toBeVisible()
+})
+
+test('the app answers only to its own name', async () => {
+  const page = (host: string) =>
+    new Promise<string>((resolve, reject) => {
+      get('http://127.0.0.1:8001/', { headers: { Host: host } }, (response) => {
+        let text = ''
+        response.on('data', (part) => (text += part)).on('end', () => resolve(text))
+      }).on('error', reject)
+    })
+  expect(await page('127.0.0.1:8001')).toContain('Family HQ')
+  expect(await page('other.example:8001')).toBe('')
 })

@@ -28,5 +28,5 @@ Check that it is running: <http://127.0.0.1:8080/actuator/health>. It reports
 - Tests use their own temporary database, not the development one.
 - To look inside the development database, connect to `127.0.0.1:54320` while the
   server is running. The name and sign-in are in `compose.yaml`.
-- To erase the development data and start again, run `docker compose down -v` in
-  this folder.
+- To erase the development data and start again, run
+  `docker compose -p family-hq-dev down -v`.
