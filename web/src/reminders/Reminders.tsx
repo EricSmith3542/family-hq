@@ -37,25 +37,40 @@ export function Reminders({ api, account }: FeatureProps) {
     return () => document.removeEventListener('visibilitychange', whenVisible)
   }, [load])
 
+  const typed = reminders?.filter(({ isForSubscription }) => !isForSubscription) ?? []
+  const forSubscriptions = reminders?.filter(({ isForSubscription }) => isForSubscription) ?? []
+
   return (
     <>
       <NotificationSetting api={api} account={account} hasReminders={Boolean(reminders?.length)} />
       <AddReminder api={api} onAdded={load} />
       {failed && <p role="alert">Reminders need a connection to the server.</p>}
-      <ul className="items">
-        {reminders?.map((reminder) => (
-          <li key={reminder.id}>
-            <span>
-              {reminder.title}, {new Date(reminder.dueAt).toLocaleString()}
-              <small>{reminder.isPrivate ? 'Private' : `Shared. Added by ${reminder.addedBy}`}</small>
-            </span>
-            <button type="button" aria-label={`Open ${reminder.title}`} onClick={() => openReminder(reminder.id)}>
-              Open
-            </button>
-          </li>
-        ))}
-      </ul>
+      <ReminderList reminders={typed} />
+      {forSubscriptions.length > 0 && (
+        <details className="section">
+          <summary>Subscription reminders ({forSubscriptions.length})</summary>
+          <ReminderList reminders={forSubscriptions} />
+        </details>
+      )}
     </>
+  )
+}
+
+function ReminderList({ reminders }: { reminders: Reminder[] }) {
+  return (
+    <ul className="items">
+      {reminders.map((reminder) => (
+        <li key={reminder.id}>
+          <span>
+            {reminder.title}, {new Date(reminder.dueAt).toLocaleString()}
+            <small>{reminder.isPrivate ? 'Private' : `Shared. Added by ${reminder.addedBy}`}</small>
+          </span>
+          <button type="button" aria-label={`Open ${reminder.title}`} onClick={() => openReminder(reminder.id)}>
+            Open
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }
 

@@ -311,7 +311,8 @@ form input {
 }
 
 .notice,
-.account {
+.account,
+.section {
   padding: 0.5rem 0.75rem;
   border: var(--border) solid var(--line);
   border-radius: var(--radius);

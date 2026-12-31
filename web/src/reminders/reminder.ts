@@ -5,6 +5,8 @@ export type Reminder = {
   dueAt: string
   isPrivate: boolean
   addedBy: string
+  /** Planned for a subscription, rather than typed. */
+  isForSubscription: boolean
 }
 
 /** The choices on the snooze screen. */

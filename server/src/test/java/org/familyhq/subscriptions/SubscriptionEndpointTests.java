@@ -99,6 +99,7 @@ class SubscriptionEndpointTests {
 
 		assertThat(waiting()).singleElement().asString().startsWith("Netflix renews on ");
 		assertThat(dueAt()).isEqualTo(TODAY.plusDays(15) + " 09:00");
+		alex.get("/api/reminders").expectBody().jsonPath("$[0].isForSubscription").isEqualTo(true);
 	}
 
 	@Test
