@@ -8,7 +8,13 @@ meets the request. If the plan is wrong about the code, trust the code.
 
 - Leave your work as changed files. Do not commit, push or open a pull request: a later
   step does that, and you have no access to GitHub.
-- Do not change anything in `.github/`. The change would be refused.
+- Some files are refused, and then all your work is thrown away. Do not add, change, move or
+  delete these, in any folder: `.github/`, `.claude/`, `CLAUDE.md`, `AGENTS.md`, `.mcp.json`
+  or settings for other AI tools; `.vscode/`, `.idea/` or other editor settings;
+  `.gitattributes`, `.gitmodules`; `.jar` files; and links to other files or folders.
+- Change these only if the feature needs it, and explain each one in `summary`: Docker,
+  Caddy, sync, sign-in, server settings, database, build, package and test settings,
+  scripts, `.env` files, `.gitignore` and README files. A person will look at each.
 - Never edit an existing database migration. Add one with the next number.
 - Add tests, and update the documentation that your change makes wrong.
 - Your folder is a copy of the repository. You can read its Git history, but not change it.

@@ -10,17 +10,16 @@ folder=$1
 
 # Only into Git's list of changes, so that no file here is replaced.
 git apply --cached --whitespace=nowarn "$folder/change.patch"
-if [[ -n $(git diff --cached --no-renames --name-only -- ':(icase).github') ]]; then
-  echo 'failure=protected_files' >> "$GITHUB_OUTPUT"
-  echo 'Refused: the change touches .github/, which decides what runs with access to secrets.' >&2
-  exit 1
-fi
+# Stops here if a file is refused.
+warning=$("$(dirname "$0")/changed-files.sh")
 
 # Stops GitHub from notifying whoever has a name that the text happens to mention.
 quiet() { sed $'s/@/@\u200b/g'; }
 
 title=$(jq -r '.title' "$folder/build.json" | tr '\r\n' '  ' | cut -c1-100 | quiet)
 {
+  # First, so that nothing Claude wrote can hide it.
+  [[ -z $warning ]] || printf '%s\n\n' "$warning"
   jq -r '.summary' "$folder/build.json"
   jq -r 'if (.assumptions | length) > 0 then "\n## Assumptions\n" + (.assumptions | map("- " + .) | join("\n")) else empty end,
     if (.not_done | length) > 0 then "\n## Not done\n" + (.not_done | map("- " + .) | join("\n")) else empty end' "$folder/build.json"
@@ -33,7 +32,7 @@ title=$(jq -r '.title' "$folder/build.json" | tr '\r\n' '  ' | cut -c1-100 | qui
 } | quiet > "$folder/body.md"
 
 draft=()
-if [[ $SERVER_CHECK != success || $WEB_CHECK != success || $BROWSER_CHECK != success ]]; then
+if [[ -n $warning || $SERVER_CHECK != success || $WEB_CHECK != success || $BROWSER_CHECK != success ]]; then
   draft=(--draft)
 fi
 

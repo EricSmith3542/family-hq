@@ -43,6 +43,14 @@ cat > "$work/bin/git" <<S
 if [[ \$* == *--git-dir=* ]]; then # Only run-claude.sh uses this.
   if env | grep -q '=made-up-token\$'; then echo yes; else echo no; fi >> "$work/git-saw-token"
 fi
+if [[ -n \${FAKE_DIFF:-} && \$* == *--raw* ]]; then
+  case \$FAKE_DIFF in
+    fail) exit 128 ;;
+    odd) printf ':100644 100644 aaaa bbbb M\\0app.txt\\0not a list\\0app.txt\\0' ;;
+    short) printf ':100644 100644 aaaa bbbb M\\0app.txt\\0:100644 100644 aaaa bbbb M\\0' ;;
+  esac
+  exit
+fi
 exec "$real_git" "\$@"
 S
 cat > "$work/bin/claude" <<'S'
@@ -168,6 +176,7 @@ CHANGE='echo new > app.txt; echo "touch $RAN" >> .github/feature-bot/run-claude.
   check 'changing run-claude.sh works' claude_run build
 check 'the change to it is collected' has "$patch" "+touch $RAN"
 check 'the change to it does not run' test ! -e "$RAN"
+check 'the change is staged, so the run can stop early' has <(cd "$CHECKOUT" && "$here/changed-files.sh" 2>&1) 'Refused: .github/feature-bot/run-claude.sh'
 check 'the original is untouched' cmp -s "$CHECKOUT/.github/feature-bot/run-claude.sh" "$here/run-claude.sh"
 
 # Each of these runs a program when an ordinary Git command is used in the folder.
@@ -253,6 +262,7 @@ for kind in edit add move; do
   collect
   check "$kind in .github is refused" refused
   check "$kind in .github says so" has "$GITHUB_OUTPUT" 'failure=protected_files'
+  check "$kind in .github says which file" has "$GITHUB_OUTPUT" 'detail=The bot may not change .github/workflows/'
   check "$kind in .github pushes nothing" branch_count 1
   check "$kind in .github opens nothing" test ! -s "$GH_CALLS"
 done
@@ -262,6 +272,191 @@ echo new > app.txt
 collect
 REQUEST_ID='../main' check 'an odd request ID is refused' refused
 check 'an odd request ID pushes nothing' branch_count 1
+
+# --- Files that can do harm before the pull request is merged ---
+body="$work/built/body.md"
+stage() { git update-index --add --cacheinfo "$1,$2,$3"; } # stage MODE CONTENT PATH, for any name
+change_index() { # Like collect, for changes made only in Git's list.
+  git diff --cached --binary "$GITHUB_SHA" > "$work/built/change.patch"
+  git reset --quiet --hard "$GITHUB_SHA"
+  echo '{"title":"Add meals","summary":"Claude wrote this.","assumptions":[],"not_done":[]}' > "$work/built/build.json"
+}
+is_refused() { # is_refused NAME, after change_index
+  check "$1 is refused" refused
+  check "$1 says so" has "$GITHUB_OUTPUT" 'failure=protected_files'
+  check "$1 pushes nothing" branch_count 1
+}
+is_flagged() { # is_flagged NAME SHOWN, after change_index
+  check "$1 is published" publish
+  check "$1 is a draft" has "$GH_CALLS" --draft
+  check "$1 is warned about first" test "$(head -n 1 "$body")" = '## Look at these files first'
+  check "$1 is listed above Claude's text" has <(sed '/Claude wrote this/,$d' "$body") "\`$2\`"
+}
+start() { # Like new_repo, but quicker: it only undoes the last change.
+  git switch --quiet --force main
+  git reset --quiet --hard "$GITHUB_SHA"
+  git push --quiet origin --delete feature-request/abc-123-7-1 2> /dev/null || true
+  git branch --quiet -D feature-request/abc-123-7-1 2> /dev/null || true
+  new=$(echo new | git hash-object -w --stdin)
+  rm -f "$body"
+  : > "$GITHUB_OUTPUT"
+  : > "$GH_CALLS"
+}
+new_repo
+
+for path in .github/x .claude/settings.json CLAUDE.md CLAUDE.local.md AGENTS.md .mcp.json \
+  .worktreeinclude orca.yaml .cursor/rules GEMINI.md .agents/x app.code-workspace .codex/config.toml .vscode/tasks.json .idea/workspace.xml \
+  .devcontainer/devcontainer.json .envrc .gitattributes .gitmodules gradle-wrapper.jar; do
+  for place in '' 'server/deep down/'; do
+    start
+    stage 100644 "$new" "$place$path"
+    change_index
+    is_refused "$place$path"
+    check "$place$path is named" has "$GITHUB_OUTPUT" "detail=The bot may not change $place$path ("
+  done
+done
+
+for path in Dockerfile Dockerfile.dev .dockerignore compose.yaml compose.preview.yaml docker-compose.yml \
+  Caddyfile application.yaml identity/Accounts.java db/migration/V9__x.sql build.gradle settings.gradle \
+  gradlew gradlew.bat gradle/wrapper/gradle-wrapper.properties package.json package-lock.json .npmrc \
+  vite.config.ts playwright.config.ts tsconfig.app.json .oxlintrc.json setup.sh .env.example .env \
+  .gitignore README.md; do
+  for place in '' web/deep/; do
+    start
+    stage 100644 "$new" "$place$path"
+    change_index
+    is_flagged "$place$path" "$place$path"
+  done
+done
+for path in sync/setup.sh sync/streams.yaml sync/service.yaml; do
+  start
+  stage 100644 "$new" "$path"
+  change_index
+  is_flagged "$path" "$path"
+done
+check 'the reason is given' has "$body" 'decides what data each person'
+check 'the sync folder is one line' test "$(grep -c '^- `' "$body")" -eq 1
+
+# The repository's own files, so that a new kind is not forgotten.
+real_files=$(git -C "$here" ls-files --full-name :/ | grep -vE '^(\.github|docs|web/(src|e2e|public))/|^server/src/(main|test)/java/|^LICENSE$|/index\.html$|/\.gitattributes$|\.jar$')
+start
+while IFS= read -r path; do stage 100644 "$new" "$path"; done <<< "$real_files"
+change_index
+check 'the real settings files are published' publish
+while IFS= read -r path; do check "$path is listed" has "$body" "\`$path\`"; done <<< "$real_files"
+
+start
+for path in web/src/sync/list.ts web/src/App.tsx server/src/main/java/org/familyhq/lists/List.java docs/plan.md web/public/icon.svg; do
+  stage 100644 "$new" "$path"
+done
+change_index
+check 'ordinary files are published' publish
+check 'ordinary files are not a draft' lacks "$GH_CALLS" --draft
+check 'ordinary files have no warning' test "$(head -n 1 "$body")" = 'Claude wrote this.'
+
+# Files that already exist: committed first, then changed.
+existing() { # existing PATH
+  new_repo
+  start
+  stage 100644 "$new" "$1"
+  git commit --quiet -m existing
+  GITHUB_SHA=$(git rev-parse HEAD)
+  git push --quiet origin main
+  git reset --quiet --hard
+}
+for path in web/CLAUDE.md web/package.json; do
+  for kind in delete edit 'rename from' 'rename to' mode; do
+    [[ $kind == 'rename to' ]] && existing web/other.txt || existing "$path"
+    case $kind in
+      delete) git rm --quiet "$path" ;;
+      edit) echo more >> "$path"; git add --all ;;
+      'rename from') git mv "$path" web/other.txt ;;
+      'rename to') git mv web/other.txt "$path" ;;
+      mode) git update-index --chmod=+x "$path" ;;
+    esac
+    change_index
+    if [[ $path == web/CLAUDE.md ]]; then is_refused "$kind $path"; else is_flagged "$kind $path" "$path"; fi
+  done
+done
+
+new_repo
+start
+stage 120000 "$new" web/shortcut
+change_index
+is_refused 'a link'
+start
+stage 160000 "$GITHUB_SHA" web/other-project
+change_index
+is_refused 'a repository inside'
+start
+git update-index --chmod=+x app.txt
+change_index
+is_flagged 'a file that became a program' app.txt
+new_repo
+
+for path in .Claude/settings.json claude.MD .GitHub/workflows/x.yml Gradle-Wrapper.JAR; do
+  start
+  git -c core.ignorecase=false update-index --add --cacheinfo "100644,$new,$path"
+  change_index
+  is_refused "$path"
+done
+for path in DOCKERFILE Sync/Streams.yaml Package.JSON; do
+  start
+  stage 100644 "$new" "$path"
+  change_index
+  is_flagged "$path" "$path"
+done
+
+start
+stage 100644 "$new" $'web/a\n## Forged\n.txt'
+change_index
+is_refused 'a name with a new line'
+check 'the output has only two lines' test "$(wc -l < "$GITHUB_OUTPUT")" -eq 2
+start
+stage 100644 "$new" 'web/a` <!-- "b" [c](d) | *e*.sh'
+change_index
+is_flagged 'a name with symbols' 'web/a? ??-- ?b? ?c?(d) ? ?e?.sh'
+start
+stage 100644 "$new" $'web/caf\xc3\xa9.txt'
+change_index
+is_flagged 'a name with an accent' 'web/caf??.txt'
+start
+stage 100644 "$new" $'web/.mcp.j\xc5\xbfon' # Some file systems treat this letter as an s.
+change_index
+is_flagged 'a name that looks like another' 'web/.mcp.j??on'
+start
+stage 100644 "$new" $'my notes/\xc3\xa9/Dockerfile'
+change_index
+is_flagged 'a folder with an accent' 'my notes/??/Dockerfile'
+
+start
+for i in {1..60}; do stage 100644 "$new" "docs/$i/README.md"; done
+stage 100644 "$new" z/Dockerfile
+change_index
+is_flagged 'one file among many' z/Dockerfile
+check 'only some are listed' test "$(grep -o 'README.md' "$body" | wc -l)" -eq 20
+check 'the rest are counted' has "$body" ', and 40 more: has commands'
+
+start
+stage 100644 "$new" compose.yaml
+change_index
+BROWSER_CHECK=failure check 'a warning with a failed check is published' publish
+check 'it is a draft too' has "$GH_CALLS" --draft
+check 'it has the warning too' has "$body" '`compose.yaml`'
+check 'it has the failure too' has "$body" '- Browser: failure'
+
+# A list that cannot be read stops everything.
+start
+stage 100644 "$new" app2.txt
+change_index
+FAKE_DIFF=fail check 'an unreadable list is refused' refused
+check 'an unreadable list pushes nothing' branch_count 1
+check 'an unreadable list says so' has "$GITHUB_OUTPUT" 'could not be read'
+for kind in empty odd short; do
+  git reset --quiet --hard "$GITHUB_SHA"
+  FAKE_DIFF=$kind check "a list that is $kind is refused" refused
+  check "a list that is $kind pushes nothing" branch_count 1
+done
 
 # --- What each job may do ---
 check 'no job with a secret runs project code' ruby "$here/test-workflows.rb" "$here/../workflows"
