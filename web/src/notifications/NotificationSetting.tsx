@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Api } from '../api.ts'
 import type { Person } from '../sync/people.ts'
-import { isOn, isSupported, NotAllowed, refresh, turnOff, turnOn } from './push.ts'
+import { isOn, isSupported, NotAllowed, turnOff, turnOn } from './push.ts'
 
 type Props = { api: Api; person: Person; hasReminders: boolean }
 
@@ -14,8 +14,7 @@ export function NotificationSetting({ api, person, hasReminders }: Props) {
   useEffect(() => {
     if (!isSupported()) return
     isOn(person).then(setOn, () => setOn(false))
-    refresh(api, person).catch((error) => console.warn('Could not refresh notifications', error))
-  }, [api, person])
+  }, [person])
 
   if (!isSupported()) {
     return (

@@ -1,15 +1,15 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import type { Api } from '../api.ts'
 import { NotificationSetting } from '../notifications/NotificationSetting.tsx'
-import type { Person } from '../sync/people.ts'
+import type { FeatureProps } from '../shell/feature.ts'
+import { openReminder, useOpenReminder } from './openReminder.ts'
 import { NO_DELAY, secondsIn, type Reminder, UNITS } from './reminder.ts'
-import { SnoozeScreen } from './SnoozeScreen.tsx'
 
 /** Prototype reminders, for testing notifications. Unlike the list, they need a connection. */
-export function Reminders({ api, person }: { api: Api; person: Person }) {
+export function Reminders({ api, person }: FeatureProps) {
   const [reminders, setReminders] = useState<Reminder[] | null>(null)
   const [failed, setFailed] = useState(false)
-  const [openId, setOpenId] = useOpenReminder()
+  const openId = useOpenReminder()
 
   const load = useCallback(
     () =>
@@ -23,8 +23,12 @@ export function Reminders({ api, person }: { api: Api; person: Person }) {
     [api],
   )
 
+  // Again whenever the snooze screen closes, because it may have changed something.
   useEffect(() => {
-    void load()
+    if (openId === null) void load()
+  }, [load, openId])
+
+  useEffect(() => {
     const whenVisible = () => {
       if (document.visibilityState === 'visible') void load()
     }
@@ -32,15 +36,8 @@ export function Reminders({ api, person }: { api: Api; person: Person }) {
     return () => document.removeEventListener('visibilitychange', whenVisible)
   }, [load])
 
-  function close() {
-    setOpenId(null)
-    void load()
-  }
-
   return (
-    <section aria-labelledby="reminders-heading">
-      {openId && <SnoozeScreen key={openId} api={api} id={openId} onClose={close} />}
-      <h2 id="reminders-heading">Reminders</h2>
+    <>
       <NotificationSetting api={api} person={person} hasReminders={Boolean(reminders?.length)} />
       <AddReminder api={api} onAdded={load} />
       {failed && <p role="alert">Reminders need a connection to the server.</p>}
@@ -50,37 +47,14 @@ export function Reminders({ api, person }: { api: Api; person: Person }) {
             <label>
               {reminder.title}, {new Date(reminder.dueAt).toLocaleString()}
             </label>
-            <button type="button" aria-label={`Open ${reminder.title}`} onClick={() => setOpenId(reminder.id)}>
+            <button type="button" aria-label={`Open ${reminder.title}`} onClick={() => openReminder(reminder.id)}>
               Open
             </button>
           </li>
         ))}
       </ul>
-    </section>
+    </>
   )
-}
-
-/** The reminder whose notification was tapped, from the address or a message. */
-function useOpenReminder() {
-  const [id, setId] = useState(() => new URLSearchParams(window.location.search).get('reminder'))
-
-  useEffect(() => {
-    // Sent by sw.ts when the app was already open.
-    const receive = (event: MessageEvent) => {
-      if (event.data?.type === 'OPEN_REMINDER') setId(event.data.id)
-    }
-    navigator.serviceWorker?.addEventListener('message', receive)
-    return () => navigator.serviceWorker?.removeEventListener('message', receive)
-  }, [])
-
-  function change(next: string | null) {
-    setId(next)
-    // Otherwise reloading the page would open a finished reminder again.
-    const url = new URL(window.location.href)
-    url.searchParams.delete('reminder')
-    window.history.replaceState(null, '', url)
-  }
-  return [id, change] as const
 }
 
 function AddReminder({ api, onAdded }: { api: Api; onAdded: () => void }) {
