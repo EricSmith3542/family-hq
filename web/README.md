@@ -16,8 +16,8 @@ npm run lint    # check for common mistakes
 npm run build   # check types and build into dist/
 ```
 
-`npm run dev` needs the [whole app](../README.md#run-the-whole-app) running as well. It
-uses that copy's server, sync service and data.
+`npm run dev` needs the [preview copy](../README.md#preview-copy) running as well. It uses
+that copy's server, sync service and data.
 
 ## Browser tests
 
@@ -44,7 +44,7 @@ In between, run `npm run test:browser` in this folder.
 
 The app can be installed, and opens without a connection after the first visit. This
 works only in the built app, so test it with the
-[whole app](../README.md#run-the-whole-app) rather than `npm run dev`.
+[preview copy](../README.md#preview-copy) rather than `npm run dev`.
 
 - The app looks for a new version when it is opened or returned to, and shows an
   Update button when one is ready.

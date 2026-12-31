@@ -45,11 +45,11 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     // The browser talks to one address, and Vite passes these requests on to the
-    // whole app running in Docker.
+    // preview copy running in Docker.
     proxy: Object.fromEntries(
       ['/actuator', '/api', '/sync', '/write-checkpoint2.json'].map((path) => [
         path,
-        process.env.APP_URL ?? 'http://127.0.0.1:8000',
+        process.env.APP_URL ?? 'http://localhost:8003',
       ]),
     ),
   },

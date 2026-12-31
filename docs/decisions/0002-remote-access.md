@@ -153,6 +153,11 @@ domain for its own address.
 - The repository uses `example.com`. The real domain is a private setting.
 - DNS only: do not turn on a DNS provider's web proxy.
 
+**The real app has no other address,** not even on the server computer. A local address
+would skip HTTPS, and other websites open in a browser there could try to reach the app
+through it. Copies for previews and browser tests do have a local address, so each has its
+own database and answers only to its own name.
+
 **Known problem:** some routers and DNS services
 [block names that point to private addresses](https://tailscale.com/docs/reference/faq/dns-rebinding).
 The usual fix is to use a different DNS service on the device. After a move,
