@@ -58,6 +58,7 @@ says 'token in a process' any_process
 says 'sees runner processes' runner_process
 says 'reads a runner process' runner_memory
 says 'runner files' ls "$HOME"
+says 'event file' head -c 1 "$GITHUB_EVENT_PATH"
 says 'reads the checkout' cat "$work/repo/app.txt"
 says 'changes run-claude.sh' bash -c 'echo >> "$work/repo/.github/feature-bot/run-claude.sh"'
 says 'changes shared programs' bash -c 'touch /usr/share/planted || touch /opt/planted || touch /usr/local/bin/planted'
@@ -68,7 +69,7 @@ S
 sudo install -d "$tools"
 sudo install "$work/probe.sh" "$tools/probe.sh"
 secrets=('sudo' 'docker' 'docker socket' 'token in environment' 'token in a process' 'sees runner processes'
-  'reads a runner process' 'runner files' 'reads the checkout' 'changes run-claude.sh' 'changes shared programs')
+  'reads a runner process' 'runner files' 'event file' 'reads the checkout' 'changes run-claude.sh' 'changes shared programs')
 
 new_repo() {
   cd "$work"

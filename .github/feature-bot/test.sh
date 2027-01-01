@@ -166,7 +166,8 @@ check 'an expired token says so' has "$GITHUB_OUTPUT" 'failure=sign_in'
 new_repo
 export ANSWER='{"is_error":true,"result":"Odd\n::error::one ##[error]two"}'
 check 'a message with GitHub commands fails' claude_fails plan
-check 'its text is in the log' has "$work/log" 'two'
+check 'its text is not in the log' lacks "$work/log" 'two'
+check 'its text is not passed on' lacks "$GITHUB_OUTPUT" 'two'
 check 'its commands are not in the log' lacks "$work/log" '##['
 check 'its commands do not start a line' test "$(grep -c '^ *::' "$work/log")" -eq 0
 new_repo
@@ -270,7 +271,7 @@ check 'Git was watched' has "$work/git-saw-token" no
 check 'Git never had the token' lacks "$work/git-saw-token" yes
 
 # --- Opening the pull request ---
-export REQUEST_ID=abc-123 RUN_ID=7-1 RUN_URL=https://example.com/run CONVERSATION='Please add meals, @someone'
+export REQUEST_ID=abc-123 RUN_ID=7-1 RUN_URL=https://example.com/run
 export SERVER_CHECK=success WEB_CHECK=success BROWSER_CHECK=success
 collect() {
   git add --all
@@ -295,7 +296,7 @@ check 'GitHub is asked once' test "$(wc -l < "$GH_CALLS")" -eq 1
 check 'only to open a pull request' has "$GH_CALLS" 'pr create --base main'
 check 'it is not a draft' lacks "$GH_CALLS" --draft
 check 'assumptions are shown' has "$work/built/body.md" '    - Dinner only'
-check 'nobody is mentioned' lacks "$work/built/body.md" '@someone'
+check 'it names the request' has "$work/built/body.md" 'Built from feature request abc-123 in the app'
 
 new_repo
 echo new > app.txt
@@ -509,8 +510,8 @@ for kind in empty odd short; do
   check "a list that is $kind pushes nothing" branch_count 1
 done
 
-# --- Text from Claude and the request cannot hide or imitate the results ---
-marker='## Written by Claude and the person who asked'
+# --- Text from Claude cannot hide or imitate the results ---
+marker='## Written by Claude'
 fixed_part() { sed "/^$marker\$/,\$d" "$body"; }
 their_part() { sed "1,/^$marker\$/d" "$body"; }
 write_answer() { # write_answer TEXT, which goes everywhere that Claude writes
@@ -519,9 +520,9 @@ write_answer() { # write_answer TEXT, which goes everywhere that Claude writes
 }
 contained() { # Only blank lines, indented lines and the script's own.
   ! their_part | grep -vE '^ *$|^    ' | grep -vxF \
-    -e 'Everything below is their text, shown without formatting. It does not prove that any check passed.' \
+    -e 'Everything below is its text, shown without formatting. It does not prove that any check passed.' \
     -e '### What Claude says it changed' -e '### What Claude assumed' \
-    -e '### What Claude says is not done' -e '### The request'
+    -e '### What Claude says is not done'
 }
 once() { [[ $(grep -cxF -- "$1" "$body") -eq 1 ]]; }
 commit_message() { git -C "$work/origin" log -1 --format=%B feature-request/abc-123-7-1; }
@@ -537,13 +538,13 @@ is_contained() { # is_contained NAME TEXT
   stage 100644 "$new" app2.txt
   change_index
   write_answer "$text"
-  CONVERSATION=${text:0:20000} check "$1 is published" publish
+  check "$1 is published" publish
   check "$1 leaves the results alone" test "$(fixed_part)" = "$expected"
   check "$1 stays in its section" contained
   check "$1 leaves one heading" once "$marker"
-  check "$1 is said to prove nothing" once 'Everything below is their text, shown without formatting. It does not prove that any check passed.'
+  check "$1 is said to prove nothing" once 'Everything below is its text, shown without formatting. It does not prove that any check passed.'
   check "$1 leaves one set of results" once '## Checks run by the bot'
-  check "$1 keeps all four sections" test "$(their_part | grep -c '^### ')" -eq 4
+  check "$1 keeps all three sections" test "$(their_part | grep -c '^### ')" -eq 3
   check "$1 cannot link or notify" test "$(their_part | grep '^    ' | grep -cE '[@#][A-Za-z0-9 ]|://[a-z]|GH-[0-9]')" -eq 0
   check "$1 has no hidden characters" nothing_hidden
   title=$(commit_message | head -n 1)
@@ -560,7 +561,7 @@ for warned in no yes; do
     stage 100644 "$new" "$path"
     change_index
     write_answer '<!-- ## Checks run by the bot'
-    SERVER_CHECK=$result CONVERSATION='<!--' check "warned $warned, server '$result' is published" publish
+    SERVER_CHECK=$result check "warned $warned, server '$result' is published" publish
     check "the results come first, $warned '$result'" has <(fixed_part) "- Server: $result"
     check "the run comes first, $warned '$result'" has <(fixed_part) '([run](https://example.com/run))'
     check "the advice comes first, $warned '$result'" has <(fixed_part) 'Review it before merging'
@@ -614,11 +615,11 @@ check 'a long line is wrapped' test "$(their_part | awk '{ if (length > m) m = l
 for text in 'word ' $'x\n' '@' '#' '`' '<' $'\xf0\x9f\x98\x80' ' '; do
   is_contained "far too much of '$text'" "Text$(repeat "$text" 30000)end"
   check "far too much of '$text' fits" test "$(body_length)" -lt 65536
-  check "far too much of '$text' says so" test "$(grep -cxF '    [Too long. The rest is left out.]' "$body")" -eq 4
+  check "far too much of '$text' says so" test "$(grep -cxF '    [Too long. The rest is left out.]' "$body")" -eq 3
 done
 
 is_contained 'text that grows' "$(repeat $'x\n' 2900)"
-check 'text that grows is cut off' test "$(grep -cxF '    [Too long. The rest is left out.]' "$body")" -eq 4
+check 'text that grows is cut off' test "$(grep -cxF '    [Too long. The rest is left out.]' "$body")" -eq 3
 
 # Enough text to take many minutes if it is not cut off first.
 start
@@ -637,10 +638,143 @@ for i in {1..25}; do
 done | git update-index --add --index-info
 change_index
 write_answer "$(repeat $'\xf0\x9f\x98\x80' 30000)"
-CONVERSATION=$(repeat '@' 20000) check 'the longest warning is published' publish
+check 'the longest warning is published' publish
 check 'the longest warning fits' test "$(body_length)" -lt 65536
 check 'the longest warning is whole' test "$(fixed_part | grep -c '^- `')" -eq 11
 check 'the results are after it' has <(fixed_part) '- Browser: success'
+
+# --- The request reaches Claude, and nothing else ---
+workflows="$here/../workflows"
+export RUNNER_TEMP="$work/runner" GITHUB_EVENT_PATH="$work/event.json"
+step() { # step JOB, which runs the job's script as GitHub does. In plan and build, the one for Claude
+  ruby -ryaml -e 'job, file = ARGV
+    steps = YAML.load_file(file)["jobs"][job]["steps"].select { |step| step["run"] }
+    puts (steps.find { |step| step["id"] == "claude" } || steps.last)["run"]' "$1" "$workflows/feature-request.yml" > "$work/step"
+  bash -e "$work/step" >> "$work/log" 2>&1
+}
+step_fails() { ! step "$1"; }
+ask() { # ask REQUEST, which starts a run
+  new_repo
+  rm -rf "$RUNNER_TEMP" "$work/result.json"
+  mkdir -p "$RUNNER_TEMP/plan"
+  : > "$work/log"
+  printf '%s' "$1" | jq -Rs '{inputs: {conversation: ., request_id: "abc-123", skip_questions: "false"}}' > "$GITHUB_EVENT_PATH"
+}
+report() { # report READY PR_URL FAILURE
+  READY=$1 PR_URL=$2 FAILURE=$3 DETAIL=$(sed -n 's/^detail=//p' "$GITHUB_OUTPUT") step report
+}
+secret_words="Purple walrus $((4400 + 17))" # Not in one piece, because the bot's folder is searched too.
+nowhere() { # nowhere, except in what Claude was given and GitHub's file about the event
+  # The binary files of Git hold compressed text, so it is asked to show them.
+  git -C "$work/origin" log --all --format='%D %B' -p > "$work/history"
+  ! grep -rlF -e "$secret_words" "$work/log" "$GITHUB_OUTPUT" "$GH_CALLS" "$SEEN" "$work/history" "$RUNNER_TEMP" "$work/repo"
+}
+private_request=$'Please add meals.\n'"$secret_words is private."
+planned='{"is_error":false,"structured_output":{"title":"Add meals","plan":"Add a list.","enough_detail":true,"questions":[{"question":"Lunch?","assumption":"No"}]}}'
+built='{"is_error":false,"structured_output":{"title":"Add meals","summary":"Meals.","assumptions":[],"not_done":[]}}'
+
+ask "$private_request"
+export ANSWER=$planned
+check 'planning from a request works' step plan
+check 'Claude gets the request to plan' test "$(cat "$SEEN.input")" = $'# The request\n\n'"$private_request"
+cp "$RUNNER_TEMP/plan.json" "$RUNNER_TEMP/plan"
+export ANSWER=$built
+CHANGE='echo meals > meals.txt' check 'building from a request works' step build
+check 'Claude gets the request and the plan to build' test "$(cat "$SEEN.input")" = \
+  $'# The request\n\n'"$private_request"$'\n\n# The plan\n\nAdd a list.\n- Not answered: Lunch? Assume: No'
+git reset --quiet --hard "$GITHUB_SHA" # Another computer publishes it.
+git clean --quiet -fd
+check 'publishing it works' step publish
+check 'reporting it works' report true https://github.com/example/app/pull/1 other
+check 'the result has the pull request' has result.json '"outcome": "pull_request"'
+check 'the page is not empty' has "$RUNNER_TEMP/built/body.md" '    Meals.'
+check 'the request is nowhere after a pull request' nowhere
+check 'this would find it' has "$SEEN.input" "$secret_words"
+
+ask "$private_request"
+export ANSWER='{"is_error":false,"structured_output":{"title":"Add meals","plan":"","enough_detail":false,"questions":[{"question":"Lunch?","assumption":"No"}]}}'
+check 'asking questions works' step plan
+cp "$RUNNER_TEMP/plan.json" plan.json && mkdir plan && mv plan.json plan
+check 'reporting questions works' report false '' other
+check 'the result has the questions' has result.json '"question": "Lunch?"'
+check 'the request is nowhere after questions' nowhere
+
+ask "$private_request"
+export ANSWER=$planned
+SKIP_QUESTIONS=true check 'planning without questions works' step plan
+check 'Claude is told not to ask' has "$SEEN.input" 'They chose to start without questions.'
+
+# Each kind of failure, with an answer that repeats the request.
+while IFS='@' read -r reason answer; do
+  for job in plan build; do
+    ask "$private_request"
+    echo '{"plan":"Add a list.","questions":[]}' > "$RUNNER_TEMP/plan/plan.json"
+    export ANSWER=${answer//WORDS/$secret_words}
+    CHANGE='echo "Error: '"$secret_words"'" >&2' check "$job fails, $reason" step_fails "$job"
+    check "$job says why, $reason" has "$GITHUB_OUTPUT" "failure=$reason"
+    check "$job reports it, $reason" report '' '' "$reason"
+    check "the result says why, $job $reason" has result.json "\"reason\": \"$reason\""
+    check "the request is nowhere after $job fails, $reason" nowhere
+  done
+done <<'S'
+limit@{"is_error":true,"result":"You've hit your WORDS limit · resets Mon 12:00am"}
+limit@{"is_error":true,"result":"usage limit WORDS"}
+sign_in@{"is_error":true,"result":"Please run /login WORDS"}
+other@{"is_error":true,"result":"API Error: 529 WORDS"}
+other@{"is_error":true,"result":"WORDS"}
+other@{"is_error":false,"result":"WORDS"}
+other@WORDS
+run_limit@{"is_error":true,"subtype":"error_max_budget_usd","errors":["WORDS"]}
+S
+for text in "You've hit your weekly limit · resets Mon 12:00am@resets Mon 12:00am" 'API Error: 529 Overloaded@API Error: 529' \
+  "You've hit your limit · resets soon@reached. "; do
+  ask "$private_request"
+  export ANSWER="{\"is_error\":true,\"result\":\"${text%@*}\"}"
+  check "a useful part is kept: ${text#*@}" step_fails plan
+  check "it is passed on: ${text#*@}" has "$GITHUB_OUTPUT" "${text#*@}"
+done
+ask "$private_request"
+export ANSWER=$planned
+FAKE_TIMEOUT=1 check 'planning for too long fails' step_fails plan
+check 'the request is nowhere after that' nowhere
+ask "$private_request"
+export ANSWER=$built
+echo '{"plan":"Add a list.","questions":[]}' > "$RUNNER_TEMP/plan/plan.json"
+check 'building nothing fails' step_fails build
+check 'the request is nowhere after building nothing' nowhere
+for event in '{}' '{"inputs":{"conversation":""}}' '{"inputs":{"conversation":["'"$secret_words"'"]}}' "$secret_words"; do
+  ask "$private_request"
+  printf '%s' "$event" > "$GITHUB_EVENT_PATH"
+  rm -f "$SEEN" "$SEEN.input"
+  check "an odd event stops: $event" step_fails plan
+  check "it says so: $event" has "$GITHUB_OUTPUT" 'detail=The request could not be read.'
+  check "Claude never starts: $event" test ! -e "$SEEN"
+  : > "$SEEN"
+  check "it is nowhere: $event" nowhere
+done
+
+# Text that a shell or GitHub could read as instructions.
+is_unchanged() { # is_unchanged NAME REQUEST
+  ask "$2"
+  export ANSWER=$planned
+  rm -f "$RAN"
+  check "$1 works" step plan
+  printf '# The request\n\n%s\n' "$2" > "$work/expected"
+  check "$1 reaches Claude unchanged" cmp -s "$work/expected" "$SEEN.input"
+  check "$1 does not run" test ! -e "$RAN"
+  check "$1 is not in the log" test "$(cat "$work/log")" = 'Using the subscription.'
+}
+is_unchanged 'a request with quotes' $'It\'s "quoted" and \\ \\n %s %d "; touch '"$RAN"
+is_unchanged 'a request with new lines' $'\n\n One\r\n\tTwo\n\nEOF\nS\n  Three'
+is_unchanged 'a request with commands' "\$(touch $RAN) \`touch $RAN\` \${HOME} \$HOME; touch $RAN && touch $RAN | touch $RAN"
+is_unchanged 'a request with GitHub expressions' '${{ secrets.ANTHROPIC_API_KEY }} ${{ github.token }} }}'
+is_unchanged 'a request with GitHub commands' $'::error::one\n##[error]two\n::add-mask::three\nfailure=four'
+is_unchanged 'a request with other letters' $'Un caf\xc3\xa9 \xf0\x9f\x98\x80'
+is_unchanged 'a request like an option' '--help'
+is_unchanged 'the longest request' "$(repeat 'word "$(x)" ' 5957)end" # GitHub allows 65,535 characters.
+is_unchanged 'a longer request' "$(repeat 'word ' 60000)end"
+export ANSWER=$ok
+unset RUNNER_TEMP
 
 # --- How many runs a day ---
 export GH_RUNS="$work/runs.json" GITHUB_REPOSITORY=example/app GITHUB_RUN_ID=1000 REQUEST_ID=abc-123
@@ -742,13 +876,12 @@ for setting in 1 2 10 99; do
 done
 
 # --- What each job may do ---
-workflows="$here/../workflows"
 check 'the jobs are safe' ruby "$here/test-workflows.rb" "$workflows"
 # unsafe MESSAGE CHANGE: a change to the workflow that the checks must notice.
 unsafe() {
   rm -rf "$work/workflows"
   cp -R "$workflows" "$work/workflows"
-  ruby -ryaml -rjson -e 'file, change = ARGV; bot = YAML.load_file(file); jobs = bot["jobs"]; eval(change); File.write(file, JSON.generate(bot))' \
+  ruby -ryaml -rjson -e 'file, change = ARGV; bot = YAML.load_file(file); jobs = bot["jobs"]; eval(change); File.write(file, JSON.generate(bot).sub(%("true":), "true: "))' \
     "$work/workflows/feature-request.yml" "$2"
   ! ruby "$here/test-workflows.rb" "$work/workflows" > "$work/log" 2>&1 && has "$work/log" "$1"
 }
@@ -772,6 +905,26 @@ Only limit may read the list of runs@jobs["check"]["permissions"] = "read-all"
 check-limit.sh must know the name of the limit job.@jobs["limit"]["name"] = "Limit"
 report must say why limit failed.@jobs["report"]["steps"].each { |step| step["env"]&.delete("FAILURE") }
 Only plan and build may use a secret@jobs["limit"]["env"] = { "KEY" => "${{ secrets.ANTHROPIC_API_KEY }}" }
+only write-prompt.sh may read the request@jobs["check"]["env"] = { "TEXT" => "${{ inputs.conversation }}" }
+only write-prompt.sh may read the request@jobs["plan"]["steps"].last["env"] = { "TEXT" => "${{ github.event.inputs.conversation }}" }
+only write-prompt.sh may read the request@jobs["report"]["steps"] << { "run" => "echo \"${{ inputs.conversation }}\"" }
+only write-prompt.sh may read the request@jobs["extra"] = { "steps" => [{ "run" => "echo '${{ toJSON(inputs) }}'" }] }
+only write-prompt.sh may read the request@jobs["extra"] = { "steps" => [{ "run" => "x", "env" => { "ALL" => "${{ toJSON(github) }}" } }] }
+only write-prompt.sh may read the request@jobs["extra"] = { "steps" => [{ "if" => "contains(INPUTS['conversation'], 'x')" }] }
+only write-prompt.sh may read the request@jobs["extra"] = { "steps" => [{ "run" => "cat $GITHUB_EVENT_PATH" }] }
+only write-prompt.sh may read the request@bot["run-name"] = "${{ inputs.conversation }}"
+Only plan and build may read the request@jobs["check"]["steps"] << { "run" => ".github/feature-bot/write-prompt.sh plan" }
+No job may call another workflow@jobs["extra"] = { "uses" => "./.github/workflows/x.yml", "steps" => [] }
+Only a person or the app may start the bot@bot[true]["workflow_call"] = {}
+The bot must not turn on debug logging@bot["env"]["ACTIONS_STEP_DEBUG"] = true
+must keep what it uploads for KEEP_DAYS@jobs["report"]["steps"].last["with"].delete("retention-days")
+must keep what it uploads for KEEP_DAYS@jobs["build"]["steps"].last["with"]["retention-days"] = 90
+must keep what it uploads for KEEP_DAYS@jobs["extra"] = { "steps" => [{ "uses" => "actions/upload-artifact@x" }] }
+KEEP_DAYS must be from 1 to 7@bot["env"]["KEEP_DAYS"] = 30
+KEEP_DAYS must be from 1 to 7@bot["env"].delete("KEEP_DAYS")
+report must work without the plan@jobs["report"]["steps"].first.delete("continue-on-error")
+must say that a file expired@jobs["publish"]["steps"][1].delete("id")
+must say that a file expired@jobs["report"]["steps"].first.delete("id")
 S
 
 # The report's own script, with what the limit job passes on.
@@ -779,6 +932,10 @@ mkdir "$work/report"
 report=$(ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["jobs"]["report"]["steps"].map { |step| step["run"] }.compact' "$workflows/feature-request.yml")
 (cd "$work/report" && READY='' PR_URL='' FAILURE=daily_limit DETAIL='Try again after noon.' bash -c "$report")
 check 'the report gives the reason' test "$(jq -c '[.outcome, .reason, .detail]' "$work/report/result.json")" = '["failed","daily_limit","Try again after noon."]'
+
+rm -rf "$work/report"; mkdir "$work/report"
+(cd "$work/report" && READY=false PR_URL='' FAILURE=expired DETAIL='Start a new run.' bash -c "$report")
+check 'an expired plan is not reported as questions' test "$(jq -c '[.outcome, .reason]' "$work/report/result.json")" = '["failed","expired"]'
 
 echo "All $passed checks passed."
 

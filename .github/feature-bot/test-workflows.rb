@@ -96,6 +96,41 @@ expect(tests[true].keys == %w[pull_request push] && tests[true]['push'] == { 'br
 expect(([tests] + tests['jobs'].values).none? { |part| part['cache-mode'].to_s.include?('write') },
        'The tests must not ask for more access to caches than GitHub gives them.')
 
+# GitHub prints `env` and scripts in the log, so the request never goes through them.
+def texts(part)
+  case part
+  when Hash then part.flat_map { |key, value| [key.to_s] + texts(value) }
+  when Array then part.flat_map { |value| texts(value) }
+  else [part.to_s]
+  end
+end
+allowed = /\binputs\.(request_id|skip_questions)\b/
+(texts(bot.reject { |key, _| key == true })).each do |text|
+  # An `if` needs no ${{ }}, so everything is checked, not only what is inside it.
+  reads = text.gsub(allowed, '') =~ /\binputs\b|github\s*(\.\s*event\b|\.\s*\*|\[|\))|event_path/i
+  expect(!reads, "Here, only write-prompt.sh may read the request: #{text[0, 80]}")
+end
+reads_request = jobs.select { |_, job| job.to_s.include?('write-prompt.sh') }.keys
+expect(reads_request == %w[plan build], "Only plan and build may read the request, not: #{reads_request}")
+# GitHub prints the inputs of a workflow that another one calls.
+expect(jobs.values.none? { |job| job.key?('uses') }, 'No job may call another workflow.')
+expect(bot[true].keys == %w[workflow_dispatch], 'Only a person or the app may start the bot.')
+expect(bot.to_s !~ /ACTIONS_(STEP|RUNNER)_DEBUG/, 'The bot must not turn on debug logging, which shows the request.')
+
+# Anyone can download these.
+expect((1..7).cover?(bot['env']['KEEP_DAYS']), 'KEEP_DAYS must be from 1 to 7.')
+jobs.each do |name, job|
+  job['steps'].select { |step| step['uses'].to_s.start_with?('actions/upload-') }.each do |step|
+    expect(step.dig('with', 'retention-days') == '${{ env.KEEP_DAYS }}', "#{name} must keep what it uploads for KEEP_DAYS.")
+  end
+end
+plan_download = jobs['report']['steps'].find { |step| step['uses'].to_s.start_with?('actions/download-artifact@') } || {}
+expect(plan_download['continue-on-error'] == true, 'report must work without the plan, which may have expired.')
+{ 'publish' => jobs['publish'], 'report' => jobs['report'] }.each do |name, job|
+  id = job['steps'].find { |step| step['uses'].to_s.start_with?('actions/download-artifact@') }.to_h['id']
+  expect(id && job.to_s.include?("steps.#{id}.outcome == 'failure' && 'expired'"), "#{name} must say that a file expired.")
+end
+
 # GitHub reads commands in a log, so text that Claude wrote stays out of it.
 expect(jobs['report'].to_s !~ /\btee\b/, 'report must not show the result in the log.')
 
