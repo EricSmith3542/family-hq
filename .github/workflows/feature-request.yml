@@ -36,8 +36,12 @@ env:
   KEEP_DAYS: 7 # How long anyone can download the files that a run leaves.
 
 jobs:
-  # Every job that uses a Claude secret needs this one, and does nothing when run again. The
-  # limit counts runs, not attempts.
+  # Every job that uses a Claude secret needs this one. Those jobs also:
+  # - name the environment `feature-bot`, which holds the secret. GitHub gives it only to runs
+  #   on main. That is the real protection, because a copy of this file on another branch could
+  #   leave out every check in it.
+  # - do nothing when run again. The limit counts runs, not attempts, and GitHub's debugger lets
+  #   someone run commands in a job that is run again.
   limit:
     name: Check the limit # check-limit.sh knows this job and Report by their names.
     runs-on: ubuntu-latest
@@ -58,12 +62,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REQUEST_ID: ${{ inputs.request_id }}
           DAILY_RUNS: ${{ vars.FEATURE_BOT_DAILY_RUNS }}
+          # Only true or false. This job does not name the environment, so it sees only a secret
+          # that was saved for the whole repository by mistake.
+          SECRET_FOR_ALL: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}
         run: .github/feature-bot/check-limit.sh
 
   plan:
     name: Plan
     needs: limit
-    if: github.run_attempt == '1'
+    if: github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    environment:
+      name: feature-bot
+      deployment: false # No public list of deployments.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -105,7 +115,10 @@ jobs:
   build:
     name: Build
     needs: [limit, plan]
-    if: github.run_attempt == '1' && needs.plan.outputs.ready == 'true'
+    if: github.ref == 'refs/heads/main' && github.run_attempt == '1' && needs.plan.outputs.ready == 'true'
+    environment:
+      name: feature-bot
+      deployment: false
     runs-on: ubuntu-latest
     timeout-minutes: 105
     # GitHub's runner program remembers the Claude token until this job ends. So never run
@@ -211,8 +224,9 @@ jobs:
   publish:
     name: Open a pull request
     needs: [build, check]
-    # Even if the check job stopped early. The pull request is then a draft.
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    # Even if the check job stopped early. The pull request is then a draft. Never when run
+    # again, because the debugger would give someone this job's right to write.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.run_attempt == '1' && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # The only job that can write. It runs one fixed script, and nothing Claude wrote.
@@ -221,7 +235,7 @@ jobs:
       pull-requests: write
     outputs:
       pr_url: ${{ steps.publish.outputs.pr_url }}
-      # `expired` means that the job was run again after KEEP_DAYS.
+      # `expired` means that the files from the build could not be downloaded.
       failure: ${{ steps.publish.outputs.failure || steps.built.outcome == 'failure' && 'expired' || '' }}
       detail: ${{ steps.publish.outputs.detail || steps.built.outcome == 'failure' && 'The change could not be downloaded. Start a new run.' || '' }}
     steps:
@@ -261,9 +275,9 @@ jobs:
       - env:
           READY: ${{ needs.plan.outputs.ready }}
           PR_URL: ${{ needs.publish.outputs.pr_url }}
-          # `rerun` means someone ran a run again, which never asks Claude again.
-          FAILURE: ${{ needs.limit.outputs.failure || needs.plan.outputs.failure || needs.build.outputs.failure || needs.publish.outputs.failure || github.run_attempt != '1' && needs.build.result == 'skipped' && 'rerun' || steps.plan.outcome == 'failure' && 'expired' || 'other' }}
-          DETAIL: ${{ needs.limit.outputs.detail || needs.plan.outputs.detail || needs.build.outputs.detail || needs.publish.outputs.detail || github.run_attempt != '1' && needs.build.result == 'skipped' && 'Start a new run instead.' || steps.plan.outcome == 'failure' && 'The plan could not be downloaded. Start a new run.' || '' }}
+          # `rerun` means someone ran a run again, which does nothing.
+          FAILURE: ${{ needs.limit.outputs.failure || needs.plan.outputs.failure || needs.build.outputs.failure || needs.publish.outputs.failure || github.run_attempt != '1' && 'rerun' || steps.plan.outcome == 'failure' && 'expired' || 'other' }}
+          DETAIL: ${{ needs.limit.outputs.detail || needs.plan.outputs.detail || needs.build.outputs.detail || needs.publish.outputs.detail || github.run_attempt != '1' && 'Start a new run instead.' || steps.plan.outcome == 'failure' && 'The plan could not be downloaded. Start a new run.' || '' }}
         run: |
           [[ -f plan/plan.json ]] || { mkdir -p plan; echo '{}' > plan/plan.json; }
           # Not shown in the log, where GitHub could read parts of the text as commands.

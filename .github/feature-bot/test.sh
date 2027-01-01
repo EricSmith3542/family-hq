@@ -66,6 +66,11 @@ cat > "$work/bin/gh" <<'S'
 #!/usr/bin/env bash
 if [[ $1 == api ]]; then
   path=${*: -1}
+  if [[ $path == repos/example/app/environments/feature-bot* ]]; then
+    [[ ${FAKE_GH:-} == no-environment ]] && { echo '{"message":"Not Found"}'; echo 'HTTP 404' >&2; exit 1; }
+    [[ $path == */deployment-branch-policies ]] && part=rules || part=environment
+    exec jq -cn --arg part "$part" "${FAKE_ENVIRONMENT:-$GOOD_ENVIRONMENT} | .[\$part]"
+  fi
   path=${path#repos/example/app/actions/}
   case ${FAKE_GH:-}:$path in
     fail:* | fail-list:workflows/* | fail-jobs:*/jobs*) echo 'HTTP 502' >&2; exit 1 ;;
@@ -777,6 +782,12 @@ export ANSWER=$ok
 unset RUNNER_TEMP
 
 # --- How many runs a day ---
+export GITHUB_REF=refs/heads/main SECRET_FOR_ALL=false
+allows() { # allows RULES, an environment that allows only these. The same fields as GitHub's.
+  echo '{environment: {deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}}, rules: {branch_policies: ['"$1"']}}'
+}
+GOOD_ENVIRONMENT=$(allows '{name: "main", type: "branch"}')
+export GOOD_ENVIRONMENT
 export GH_RUNS="$work/runs.json" GITHUB_REPOSITORY=example/app GITHUB_RUN_ID=1000 REQUEST_ID=abc-123
 # runs LIST: this run is number 1000, asked for at noon. LIST has [NUMBER, MINUTES BEFORE, KIND].
 runs() {
@@ -810,6 +821,26 @@ same() { jq -n --arg kind "$1" --argjson count "$2" '[range($count) | [900 + ., 
 
 runs '[]'
 check 'the first run may start' may_run
+for ref in refs/heads/other refs/tags/main refs/heads/main2 refs/heads/x/main refs/pull/1/merge main ''; do
+  GITHUB_REF=$ref check "a run from '$ref' stops" stops branch
+  check "a run from '$ref' is told why" has "$GITHUB_OUTPUT" 'detail=The bot runs only from the main branch.'
+done
+for answer in true '' yes; do
+  SECRET_FOR_ALL=$answer check "a secret for the whole repository stops it, '$answer'" stops setup
+  check "it says to delete it, '$answer'" has "$GITHUB_OUTPUT" 'Delete it there'
+done
+FAKE_GH=no-environment check 'a missing environment stops it' stops setup
+check 'it says what to do' has "$GITHUB_OUTPUT" 'Follow "Set up"'
+main='{name: "main", type: "branch"}'
+for rules in '' '{name: "main", type: "tag"}' '{name: "main"}' '{name: "*", type: "branch"}' '{name: "main*", type: "branch"}' \
+  "$main, {name: \"*\", type: \"branch\"}" "$main, {name: \"main\", type: \"tag\"}"; do
+  FAKE_ENVIRONMENT=$(allows "$rules") check "these rules stop it: '$rules'" stops setup
+done
+for policy in null '{protected_branches: true, custom_branch_policies: false}'; do
+  FAKE_ENVIRONMENT="$GOOD_ENVIRONMENT | .environment.deployment_branch_policy = $policy" \
+    check "this kind of rule stops it: $policy" stops setup
+done
+check 'a good environment goes on' may_run
 check 'it is the first' has "$work/log" 'This is run 1 of 5'
 runs "$(same failed 4)"
 check 'the last run below the limit may start' may_run
@@ -890,6 +921,17 @@ while IFS='@' read -r message change; do
 done <<'S'
 extra uses a secret, so it must need the limit job.@jobs["extra"] = jobs["plan"].merge("needs" => "check")
 extra uses a secret, so it must start only once@jobs["extra"] = jobs["plan"].reject { |key| key == "if" }
+extra uses a secret, so it must name the environment.@jobs["extra"] = jobs["plan"].reject { |key| key == "environment" }
+plan uses a secret, so it must name the environment.@jobs["plan"]["environment"] = "feature-bot"
+build uses a secret, so it must name the environment.@jobs["build"]["environment"]["name"] = "other"
+plan uses a secret, so it must start only once@jobs["plan"]["if"] = "github.run_attempt == '1'"
+build uses a secret, so it must start only once@jobs["build"]["if"].sub!(" && github.run_attempt == '1'", "")
+Only jobs that use a secret may name an environment@jobs["check"]["environment"] = { "name" => "feature-bot", "deployment" => false }
+Only jobs that use a secret may name an environment@jobs["extra"] = { "environment" => "feature-bot", "steps" => [{ "run" => "npm test" }] }
+publish can write, so it must start only once@jobs["publish"]["if"].sub!("github.run_attempt == '1' && ", "")
+publish can write, so it must start only once@jobs["publish"]["if"].sub!("github.ref == 'refs/heads/main' && ", "")
+The limit job must look for a secret in the wrong place.@jobs["limit"]["steps"].last["env"].delete("SECRET_FOR_ALL")
+Only plan and build may use a secret@jobs["limit"]["steps"].last["env"]["SECRET_FOR_ALL"] = "${{ secrets.ANTHROPIC_API_KEY }}"
 plan uses a secret, so it must need the limit job.@jobs["plan"].delete("needs")
 build uses a secret, so it must need the limit job.@jobs["build"]["needs"] = "plan"
 plan uses a secret, so it must start only once@jobs["plan"]["if"] = "always()"
@@ -933,6 +975,10 @@ report=$(ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["jobs"]["report"]["steps"]
 (cd "$work/report" && READY='' PR_URL='' FAILURE=daily_limit DETAIL='Try again after noon.' bash -c "$report")
 check 'the report gives the reason' test "$(jq -c '[.outcome, .reason, .detail]' "$work/report/result.json")" = '["failed","daily_limit","Try again after noon."]'
 
+for reason in branch setup; do
+  (cd "$work/report" && READY='' PR_URL='' FAILURE=$reason DETAIL='Why.' bash -c "$report")
+  check "the report gives the reason, $reason" test "$(jq -c '[.outcome, .reason, .detail]' "$work/report/result.json")" = '["failed","'"$reason"'","Why."]'
+done
 rm -rf "$work/report"; mkdir "$work/report"
 (cd "$work/report" && READY=false PR_URL='' FAILURE=expired DETAIL='Start a new run.' bash -c "$report")
 check 'an expired plan is not reported as questions' test "$(jq -c '[.outcome, .reason]' "$work/report/result.json")" = '["failed","expired"]'
