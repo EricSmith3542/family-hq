@@ -6,7 +6,7 @@ test('every feature opens from Home and leads back to it', async ({ browser }) =
   // The same without a connection.
   await sam.goOffline()
 
-  for (const name of ['List', 'Reminders', 'Subscriptions', 'Status']) {
+  for (const name of ['List', 'Reminders', 'Subscriptions', 'Requests', 'Status']) {
     await sam.icon(new RegExp(`^${name}`)).click()
     await expect(sam.heading(name)).toBeFocused()
     await expect(sam.page).toHaveURL(`/${name.toLowerCase()}`)

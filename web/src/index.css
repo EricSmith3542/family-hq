@@ -54,6 +54,7 @@ a {
 /* Smaller text makes iPhones zoom in when typing. */
 input,
 select,
+textarea,
 button {
   font: inherit;
   font-size: 1rem;
@@ -61,6 +62,7 @@ button {
 
 input:not([type='checkbox']),
 select,
+textarea,
 button {
   min-height: 2.75rem;
   box-sizing: border-box;
@@ -383,9 +385,24 @@ th small {
   align-items: stretch;
 }
 
-.stacked label:not(.private-option) > :is(input, select) {
+.stacked label:not(.private-option) > :is(input, select, textarea) {
   display: block;
   width: 100%;
+}
+
+.requests {
+  padding: 0;
+  list-style: none;
+}
+
+.requests > li {
+  margin-top: 1rem;
+  overflow-wrap: anywhere;
+}
+
+/* Keeps the line breaks. */
+.as-typed {
+  white-space: pre-wrap;
 }
 
 .warning {

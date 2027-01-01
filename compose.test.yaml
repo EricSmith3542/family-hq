@@ -7,6 +7,10 @@ services:
     environment:
       # The tests deliver notifications themselves. Nothing is sent to Google or others.
       FAMILY_HQ_PUSH_CHECK_EVERY: 1h
+      # The tests play the part of the bot. Nothing is sent to GitHub.
+      FAMILY_HQ_REQUESTS_TOKEN: made-up
+      FAMILY_HQ_REQUESTS_GITHUB: http://127.0.0.1:9
+      FAMILY_HQ_REQUESTS_CHECK_EVERY: 1h
 
   web:
     environment:
