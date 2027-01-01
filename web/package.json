@@ -12,6 +12,8 @@
     "test:browser": "playwright test"
   },
   "dependencies": {
+    "@fontsource/almendra": "6.0.1",
+    "@fontsource/cinzel": "6.0.1",
     "@journeyapps/wa-sqlite": "^2.0.11",
     "@powersync/common": "^2.5.1",
     "@powersync/react": "^2.3.1",

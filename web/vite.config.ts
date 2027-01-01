@@ -32,13 +32,18 @@ export default defineConfig({
       injectManifest: {
         // Keep the page itself for offline use, including SQLite, the on-device
         // database.
-        globPatterns: ['**/*.{html,js,css,svg,png}', 'assets/wa-sqlite-*.wasm'],
+        globPatterns: ['**/*.{html,js,css,svg,png,woff2}', 'assets/wa-sqlite-*.wasm'],
         // Builds of SQLite this app does not use.
         globIgnores: ['**/*wa-sqlite-async-*', '**/mc-wa-sqlite-*'],
         maximumFileSizeToCacheInBytes: 3_000_000,
       },
     }),
   ],
+  build: {
+    // Small fonts would otherwise be put inside the CSS as data: addresses, which the
+    // Content-Security-Policy in Caddyfile blocks.
+    assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
+  },
   server: {
     // Only this computer can open the development page.
     host: '127.0.0.1',

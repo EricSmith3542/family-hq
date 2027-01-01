@@ -59,7 +59,17 @@ test('a theme changes the look everywhere and is remembered', async ({ browser }
     looks.add(await background())
     await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', await background())
   }
-  expect(looks.size).toBe(5)
+  expect(looks.size).toBe(6)
+
+  // Its fonts come with the app, so they load even without a connection.
+  await picker.selectOption('Forest')
+  await alex.goOffline()
+  const faces = await page.evaluate(async () => {
+    const fonts = ['700 1rem Cinzel', '400 1rem Almendra', '700 1rem Almendra']
+    return Promise.all(fonts.map(async (font) => (await document.fonts.load(font)).length))
+  })
+  for (const count of faces) expect(count).toBeGreaterThan(0)
+  await alex.reconnect()
 
   await picker.selectOption('Midnight')
   const midnight = await background()
