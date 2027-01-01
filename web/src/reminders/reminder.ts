@@ -7,6 +7,35 @@ export type Reminder = {
   addedBy: string
   /** Planned for a subscription, rather than typed. */
   isForSubscription: boolean
+  /** With repeatUnit, how often it repeats. All three are null if it does not. */
+  repeatEvery: number | null
+  repeatUnit: RepeatUnit | null
+  /** When the round after the current one is. */
+  nextAt: string | null
+}
+
+export type RepeatUnit = 'DAYS' | 'WEEKS' | 'MONTHS' | 'YEARS'
+
+export const REPEAT_UNITS: { unit: RepeatUnit; label: string }[] = [
+  { unit: 'DAYS', label: 'days' },
+  { unit: 'WEEKS', label: 'weeks' },
+  { unit: 'MONTHS', label: 'months' },
+  { unit: 'YEARS', label: 'years' },
+]
+
+/** The choices in the Repeats menu, besides not repeating and custom. */
+export const PRESETS: { every: number; unit: RepeatUnit }[] = [
+  { every: 1, unit: 'DAYS' },
+  { every: 1, unit: 'WEEKS' },
+  { every: 2, unit: 'WEEKS' },
+  { every: 1, unit: 'MONTHS' },
+  { every: 1, unit: 'YEARS' },
+]
+
+/** Such as "Every day" or "Every 2 weeks". */
+export function describeRepeat(every: number, unit: RepeatUnit) {
+  const units = unit.toLowerCase()
+  return every === 1 ? `Every ${units.slice(0, -1)}` : `Every ${every} ${units}`
 }
 
 /** The choices on the snooze screen. */

@@ -57,6 +57,9 @@ See [decision 0005](docs/decisions/0005-accounts-and-privacy.md) for what signin
 
 To try notifications, open Reminders, press Turn on, then add a reminder for 1 minute.
 
+A reminder can repeat every so many days, weeks, months or years. Done finishes only the
+current round, and Stop repeating ends it. To change one, stop it and add it again.
+
 The Theme menu at the top changes how the app looks on that device.
 
 Subscriptions shows costs in US dollars. For another currency, add its code to `.env`, such

@@ -439,6 +439,20 @@ th small {
   box-sizing: border-box;
 }
 
+.add-reminder .field {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.add-reminder .field :is(input, select) {
+  flex: 1;
+  min-width: 0;
+}
+
 .setting,
 .choices {
   display: flex;
