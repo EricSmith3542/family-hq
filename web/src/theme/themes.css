@@ -1,7 +1,7 @@
 /*
  * Each theme sets the same names, then adds its own touches. To add one, copy a block
- * and list it in themes.ts. Fonts must already be on the device: the page loads nothing
- * from other sites.
+ * and list it in themes.ts. Fonts must be on the device or shipped with the app (imported
+ * in main.tsx), never loaded from other sites.
  *
  * On icons, --tint is the feature's own color.
  */
@@ -167,4 +167,34 @@
 
 [data-theme='paper'] .symbol svg {
   stroke-width: 1.25;
+}
+
+/* Tan, brown and forest green, with storybook lettering. */
+[data-theme='forest'] {
+  color-scheme: light;
+  --page: #d9c49a;
+  --surface: #f3e8cc;
+  --text: #33210f;
+  --muted: #57401f;
+  --line: #a98c5f;
+  --control-line: #6b4a26;
+  --accent: #1f5c2e;
+  --on-accent: #fff8e6;
+  --accent-line: #6b4a26;
+  --link: #1f5c2e;
+  --danger: #8a1c12;
+  --good: #1f5c2e;
+  --badge: #8a1c12;
+  --on-badge: #fff;
+  --font: 'Almendra', Georgia, serif;
+  --heading-font: 'Cinzel', Georgia, serif;
+  --border: 2px;
+  --radius: 0.375rem;
+  --icon-radius: 30%;
+}
+
+[data-theme='forest'] .symbol {
+  border: var(--border) solid var(--control-line);
+  background: var(--surface);
+  color: color-mix(in oklab, var(--tint), var(--text) 45%);
 }

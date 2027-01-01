@@ -63,6 +63,7 @@ It then has an icon, its own address, and a way back to Home.
 `src/theme/themes.css` describes each theme, and `src/theme/themes.ts` lists them for the
 Theme menu. The first one is the default. Use the names set there, such as
 `var(--surface)`, rather than colors, so that a new screen fits every theme.
+Fonts must be on the device or shipped with the app, never loaded from other sites.
 
 ## Installing and offline use
 
