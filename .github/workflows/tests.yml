@@ -84,3 +84,18 @@ jobs:
       - name: Show what went wrong
         if: failure()
         run: docker compose -f compose.yaml -f compose.test.yaml logs --tail 100
+
+  # Not required by the ruleset yet.
+  bot:
+    name: Feature bot tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # As in feature-request.yml, so that the last step can test it.
+    cache-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: .github/feature-bot/test.sh
+      # Never on main, where a mistake could leave a cache that other runs can see.
+      - name: Check that GitHub refuses caches
+        if: github.event_name == 'pull_request'
+        uses: ./.github/feature-bot/test-cache

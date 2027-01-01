@@ -1,0 +1,6 @@
+name: Test cache access
+description: Fails unless GitHub refuses this job when it asks the cache service directly
+runs:
+  # Not a shell script, because GitHub gives the cache address and token only to actions.
+  using: node24
+  main: index.js

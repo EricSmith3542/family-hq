@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "plan", "enough_detail", "questions"],
+  "properties": {
+    "title": { "type": "string", "description": "What the change does, in under 70 characters, starting with a verb" },
+    "plan": { "type": "string", "description": "The plan, in Markdown" },
+    "enough_detail": { "type": "boolean", "description": "Whether work can start without asking anything" },
+    "questions": {
+      "type": "array",
+      "maxItems": 5,
+      "description": "Empty when enough_detail is true",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["question", "assumption"],
+        "properties": {
+          "question": { "type": "string" },
+          "assumption": { "type": "string", "description": "What you will do if this is not answered" }
+        }
+      }
+    }
+  }
+}
