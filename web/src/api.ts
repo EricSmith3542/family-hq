@@ -4,6 +4,8 @@ import type { Authenticator } from '@powersync/web'
 export type Api = {
   get<T>(path: string): Promise<T>
   post(path: string, body?: object): Promise<void>
+  /** A POST whose reply is needed. */
+  ask<T>(path: string, body: object): Promise<T>
 }
 
 /** The server answered, but refused. */
@@ -40,5 +42,6 @@ export function apiFor(authenticator: Authenticator): Api {
     post: async (path, body = {}) => {
       await send(path, { method: 'POST', body: JSON.stringify(body) })
     },
+    ask: async (path, body) => (await send(path, { method: 'POST', body: JSON.stringify(body) })).json(),
   }
 }

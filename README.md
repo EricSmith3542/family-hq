@@ -62,6 +62,18 @@ The Theme menu at the top changes how the app looks on that device.
 Subscriptions shows costs in US dollars. For another currency, add its code to `.env`, such
 as `CURRENCY=EUR`, and start the app again. This does not convert costs already entered.
 
+### Meals
+
+Meals keeps track of the food at home and your recipes. Reading a photo of a receipt and
+suggesting recipes use Claude, which needs an Anthropic API key and is **billed by use**.
+To turn them on, create a key in the [Claude Console](https://platform.claude.com/), add it
+to `.env` as `ANTHROPIC_API_KEY=...`, and start the app again. Everything else in Meals
+works without one.
+
+Anthropic receives the receipt photo, including anything else printed on it, or the names of
+the food in stock. Each person can make 30 such requests in 24 hours. See
+[decision 0008](docs/decisions/0008-meals.md).
+
 ### Feature requests
 
 Requests sends an idea to a bot, which plans it, may ask questions, builds it and opens a pull

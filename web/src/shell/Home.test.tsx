@@ -7,7 +7,7 @@ import { Home } from './Home.tsx'
 import { IconBadge } from './IconBadge.tsx'
 
 const account: Account = { memberId: '1', name: 'Sam', deviceId: '2' }
-const api: Api = { get: () => Promise.reject(new Error('Not used')), post: async () => {} }
+const api: Api = { get: () => Promise.reject(new Error('Not used')), post: async () => {}, ask: () => Promise.reject(new Error('Not used')) }
 
 const drawn: Feature = {
   id: 'drawn',
