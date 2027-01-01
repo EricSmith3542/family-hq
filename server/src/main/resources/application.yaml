@@ -52,3 +52,10 @@ family-hq:
     repository: EricSmith3542/family-hq
     token: ""
     check-every: 15s
+
+  ai:
+    # Claude, which reads receipts and suggests recipes. It is billed by use. Without a
+    # key, the app says that these are not set up. See decision 0008.
+    url: https://api.anthropic.com
+    model: claude-sonnet-5-6
+    key: ""

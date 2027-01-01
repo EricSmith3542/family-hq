@@ -11,6 +11,8 @@ services:
       FAMILY_HQ_REQUESTS_TOKEN: made-up
       FAMILY_HQ_REQUESTS_GITHUB: http://127.0.0.1:9
       FAMILY_HQ_REQUESTS_CHECK_EVERY: 1h
+      # Nothing is sent to Claude, which is billed by use.
+      FAMILY_HQ_AI_KEY: ""
 
   web:
     environment:

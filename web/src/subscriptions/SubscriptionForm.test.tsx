@@ -28,7 +28,7 @@ const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', {
 /** Fills in the form and saves it, but the answer is lost. */
 async function addWithLostAnswer({ isPrivate = false } = {}) {
   post.mockRejectedValueOnce(lost)
-  render(<SubscriptionForm api={{ get, post }} onClose={onClose} />)
+  render(<SubscriptionForm api={{ get, post, ask: vi.fn() }} onClose={onClose} />)
   fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Netflix' } })
   fireEvent.change(screen.getByLabelText('Cost'), { target: { value: '5' } })
   fireEvent.change(screen.getByLabelText('Next renewal'), { target: { value: '2026-03-05' } })
