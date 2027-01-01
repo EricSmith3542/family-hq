@@ -169,6 +169,40 @@ test('opening the app from a notification can finish a reminder', async ({ brows
   await expect(alex.page.getByText('This reminder is already finished.')).toBeVisible()
 })
 
+test('a custom repeating reminder moves on when done, until it is stopped', async ({ browser }) => {
+  const title = unique('Plants')
+  const { page } = await Device.open(browser, 'Alex', '/reminders')
+  await page.getByLabel('New reminder').fill(title)
+  await page.getByLabel('Repeats').selectOption('custom')
+  await expect(page.getByLabel('Hours')).toBeHidden()
+  await page.getByLabel('Every', { exact: true }).fill('3')
+  await page.getByLabel('Unit of time').selectOption('DAYS')
+  await page.getByRole('button', { name: 'Remind me' }).click()
+  await expect(page.getByText('Enter when the first reminder is.')).toBeVisible()
+  // Tomorrow, written as the picker expects.
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  await page.getByLabel('First reminder').fill(`${tomorrow}T09:00`)
+  await page.getByRole('button', { name: 'Remind me' }).click()
+
+  const row = page.locator('.items li').filter({ hasText: title })
+  await expect(row).toContainText('Every 3 days')
+  const dueAt = () => Number(sql(`SELECT extract(epoch FROM due_at) FROM reminder WHERE title = '${title}'`))
+  const first = dueAt()
+
+  const screen = page.getByRole('dialog', { name: 'Reminder' })
+  await page.getByRole('button', { name: `Open ${title}` }).click()
+  await screen.getByRole('button', { name: 'Done' }).click()
+  await expect(screen).toBeHidden()
+  await expect(row).toContainText('Every 3 days')
+  // Allows for the clocks changing in between.
+  expect(Math.abs(dueAt() - first - 3 * 24 * 60 * 60)).toBeLessThanOrEqual(60 * 60)
+
+  await page.getByRole('button', { name: `Open ${title}` }).click()
+  await screen.getByRole('button', { name: 'Stop repeating' }).click()
+  await expect(screen).toBeHidden()
+  await expect(row).toHaveCount(0)
+})
+
 test('on a phone, the private option has a line of its own above the button', async ({ browser }) => {
   const { page } = await Device.open(browser, 'Alex', '/reminders')
   await page.setViewportSize({ width: 360, height: 800 })

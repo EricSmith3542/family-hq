@@ -2,6 +2,9 @@ package org.familyhq.reminders;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
@@ -38,9 +41,24 @@ class ReminderController {
 		this.reminders = reminders;
 	}
 
-	/** Seconds from now, so a device with a wrong clock still gets it at the right time. */
+	/**
+	 * Has either inSeconds or repeat. A one-off reminder is given in seconds from now, so a
+	 * device with a wrong clock still gets it at the right time.
+	 */
 	record NewReminder(@NotNull UUID id, @NotBlank @Size(max = 200) @Pattern(regexp = "[^\\x00]*") String title,
-			@Min(1) @Max(MINUTES_IN_A_YEAR * 60) int inSeconds, boolean isPrivate) {
+			@Min(1) @Max(MINUTES_IN_A_YEAR * 60) Integer inSeconds, @Valid NewRepeat repeat, boolean isPrivate) {
+	}
+
+	/**
+	 * @param startsAt the first round, on the clock in timeZone
+	 * @param timeZone the person's own
+	 */
+	record NewRepeat(@NotNull @Min(1) @Max(999) Integer every, @NotNull Repeat.Unit unit,
+			@NotNull LocalDateTime startsAt, @NotNull ZoneId timeZone) {
+	}
+
+	/** For a repeating reminder, the nextAt that the person was looking at. */
+	record Done(Instant seenNextAt) {
 	}
 
 	record Snooze(@Min(1) @Max(MINUTES_IN_A_YEAR) int minutes) {
@@ -54,8 +72,28 @@ class ReminderController {
 	@PostMapping
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void add(@Valid @RequestBody NewReminder request, @AuthenticationPrincipal Jwt token) {
-		Instant dueAt = Instant.now().plus(Duration.ofSeconds(request.inSeconds()));
-		reminders.add(memberId(token), request.id(), request.title().strip(), dueAt, request.isPrivate());
+		if ((request.inSeconds() == null) == (request.repeat() == null)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+		}
+		String title = request.title().strip();
+		if (request.repeat() == null) {
+			Instant dueAt = Instant.now().plus(Duration.ofSeconds(request.inSeconds()));
+			reminders.add(memberId(token), request.id(), title, dueAt, request.isPrivate());
+		}
+		else {
+			reminders.addRepeating(memberId(token), request.id(), title, repeatOf(request.repeat()),
+					request.isPrivate());
+		}
+	}
+
+	private static Repeat repeatOf(NewRepeat request) {
+		// To the second, which the database keeps exactly.
+		LocalDateTime startsAt = request.startsAt().truncatedTo(ChronoUnit.SECONDS);
+		LocalDateTime now = LocalDateTime.now(request.timeZone());
+		if (startsAt.isBefore(now.minusYears(1)) || startsAt.isAfter(now.plusYears(1))) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+		}
+		return new Repeat(request.every(), request.unit(), startsAt, request.timeZone());
 	}
 
 	@PostMapping("/{id}/snooze")
@@ -66,8 +104,17 @@ class ReminderController {
 
 	@PostMapping("/{id}/done")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	void done(@PathVariable UUID id, @AuthenticationPrincipal Jwt token) {
-		requireFound(reminders.markDone(memberId(token), id));
+	void done(@PathVariable UUID id, @RequestBody(required = false) Done request,
+			@AuthenticationPrincipal Jwt token) {
+		Instant seenNextAt = request == null ? null : request.seenNextAt();
+		requireFound(reminders.markDone(memberId(token), id, seenNextAt));
+	}
+
+	/** Ends a repeating reminder for good. */
+	@PostMapping("/{id}/stop")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void stop(@PathVariable UUID id, @AuthenticationPrincipal Jwt token) {
+		requireFound(reminders.stop(memberId(token), id));
 	}
 
 	/** Someone else's private reminder looks the same as one that does not exist. */

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Api } from '../api.ts'
-import { DELAYS, type Reminder } from './reminder.ts'
+import { DELAYS, describeRepeat, type Reminder } from './reminder.ts'
 
 type Loaded = Reminder | 'loading' | 'gone' | 'failed'
 
@@ -36,7 +36,16 @@ export function SnoozeScreen({ api, id, onClose }: { api: Api; id: string; onClo
       {typeof reminder === 'object' && (
         <>
           <h2>{reminder.title}</h2>
-          {!reminder.isPrivate && <p>Shared: snoozing or finishing it does so for everyone.</p>}
+          {reminder.repeatEvery && reminder.repeatUnit && (
+            <p>
+              {describeRepeat(reminder.repeatEvery, reminder.repeatUnit)}. Due{' '}
+              {new Date(reminder.dueAt).toLocaleString()}. Done moves it to the next time, and Snooze delays only
+              this one.
+            </p>
+          )}
+          {!reminder.isPrivate && (
+            <p>Shared: snoozing{reminder.repeatEvery ? ', finishing or stopping' : ' or finishing'} it does so for everyone.</p>
+          )}
           <p>Remind {reminder.isPrivate ? 'me' : 'us'} again in:</p>
           <div className="choices">
             {DELAYS.map(({ minutes, label }) => (
@@ -45,9 +54,14 @@ export function SnoozeScreen({ api, id, onClose }: { api: Api; id: string; onClo
               </button>
             ))}
           </div>
-          <button type="button" onClick={() => act('done')}>
+          <button type="button" onClick={() => act('done', { seenNextAt: reminder.nextAt })}>
             Done
           </button>
+          {reminder.repeatEvery && (
+            <button type="button" onClick={() => act('stop')}>
+              Stop repeating
+            </button>
+          )}
         </>
       )}
       {failed && <p role="alert">That did not work. Check your connection and try again.</p>}

@@ -2,6 +2,12 @@ package org.familyhq.reminders;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -179,6 +185,141 @@ class ReminderTests {
 		assertThat(devices()).isEqualTo(1);
 		post("Alex", "/api/notifications/turn-off", device).expectStatus().isNoContent();
 		assertThat(devices()).isZero();
+	}
+
+	@Test
+	void sendsARepeatingReminderAgainAtItsNextRoundEvenWhenIgnored() {
+		addDaily("Alex", false);
+		reminders.sendDue();
+		assertThat(queued()).isEmpty();
+
+		daysPass(1);
+		reminders.sendDue();
+		reminders.sendDue();
+		assertThat(queued()).hasSize(1);
+
+		daysPass(1);
+		reminders.sendDue();
+		assertThat(queued()).hasSize(2);
+	}
+
+	@Test
+	void sendsMissedRoundsOnlyOnce() {
+		addDaily("Alex", false);
+		daysPass(10);
+		reminders.sendDue();
+		reminders.sendDue();
+
+		assertThat(queued()).hasSize(1);
+		assertThat(time("next_at")).isAfter(Instant.now());
+		assertThat(time("due_at")).isBetween(Instant.now().minus(1, ChronoUnit.DAYS), Instant.now());
+	}
+
+	@Test
+	void doneMovesARepeatingReminderOnOnlyOnce() {
+		turnOn("Sam", "https://fcm.googleapis.com/fcm/send/sam");
+		addDaily("Alex", false);
+		Instant first = time("due_at");
+		Instant second = time("next_at");
+
+		done("Alex", second);
+		done("Sam", second);
+
+		assertThat(time("due_at")).isEqualTo(second).isEqualTo(first.plus(1, ChronoUnit.DAYS));
+		assertThat(time("next_at")).isEqualTo(second.plus(1, ChronoUnit.DAYS));
+		assertThat(jdbc.sql("SELECT count(*) FROM reminder WHERE done_at IS NULL").query(Integer.class).single())
+				.isEqualTo(1);
+		browsers.get("Alex").get("/api/reminders").expectBody()
+				.jsonPath("$[0].repeatEvery").isEqualTo(1).jsonPath("$[0].repeatUnit").isEqualTo("DAYS")
+				.jsonPath("$[0].nextAt").isEqualTo(time("next_at").toString());
+	}
+
+	@Test
+	void snoozingDoesNotShiftLaterRounds() {
+		addDaily("Alex", false);
+		Instant next = time("next_at");
+
+		post("Alex", "/api/reminders/" + bins + "/snooze", Map.of("minutes", 10)).expectStatus().isNoContent();
+
+		assertThat(time("next_at")).isEqualTo(next);
+		done("Alex", next);
+		assertThat(time("due_at")).isEqualTo(next);
+	}
+
+	@Test
+	void stoppingEndsARepeatingReminder() {
+		addDaily("Alex", false);
+
+		post("Alex", "/api/reminders/" + bins + "/stop", Map.of()).expectStatus().isNoContent();
+		daysPass(2);
+		reminders.sendDue();
+
+		assertThat(queued()).isEmpty();
+		browsers.get("Alex").get("/api/reminders").expectBody().json("[]");
+	}
+
+	@Test
+	void nobodyElseCanStopAPrivateRepeatingReminder() {
+		addDaily("Alex", true);
+
+		post("Sam", "/api/reminders/" + bins + "/stop", Map.of()).expectStatus().isNotFound();
+		post("Sam", "/api/reminders/" + bins + "/done", Map.of("seenNextAt", time("next_at").toString()))
+				.expectStatus().isNotFound();
+		browsers.get("Alex").get("/api/reminders").expectBody().jsonPath("$.length()").isEqualTo(1);
+	}
+
+	@Test
+	void refusesInvalidRepeats() {
+		String tomorrow = tomorrow().toString();
+		refused(repeat(0, "DAYS", tomorrow, "UTC"));
+		refused(repeat(1000, "DAYS", tomorrow, "UTC"));
+		refused(repeat(1, "HOURS", tomorrow, "UTC"));
+		refused(repeat(1, "DAYS", "soon", "UTC"));
+		refused(repeat(1, "DAYS", tomorrow().plusYears(2).toString(), "UTC"));
+		refused(repeat(1, "DAYS", tomorrow().minusYears(2).toString(), "UTC"));
+		refused(repeat(1, "DAYS", tomorrow, "Nowhere/City"));
+		refused(Map.of("every", 1, "unit", "DAYS", "startsAt", tomorrow));
+		Map<String, Object> both = new HashMap<>(Map.of("id", bins, "title", "Bins", "isPrivate", false));
+		both.put("inSeconds", 60);
+		both.put("repeat", repeat(1, "DAYS", tomorrow, "UTC"));
+		post("Alex", "/api/reminders", both).expectStatus().isBadRequest();
+	}
+
+	/** At this time tomorrow, and every day after. */
+	private void addDaily(String person, boolean isPrivate) {
+		post(person, "/api/reminders", Map.of("id", bins, "title", "Bins", "isPrivate", isPrivate, "repeat",
+				repeat(1, "DAYS", tomorrow().toString(), "UTC"))).expectStatus().isNoContent();
+	}
+
+	private void refused(Map<String, Object> repeat) {
+		post("Alex", "/api/reminders", Map.of("id", bins, "title", "Bins", "isPrivate", false, "repeat", repeat))
+				.expectStatus().isBadRequest();
+	}
+
+	private static Map<String, Object> repeat(int every, String unit, String startsAt, String timeZone) {
+		return Map.of("every", every, "unit", unit, "startsAt", startsAt, "timeZone", timeZone);
+	}
+
+	private static LocalDateTime tomorrow() {
+		return LocalDateTime.now(ZoneOffset.UTC).plusDays(1).truncatedTo(ChronoUnit.SECONDS);
+	}
+
+	/** As if this many days, and an hour, had gone by since a daily one was added. */
+	private void daysPass(int days) {
+		String ago = "make_interval(hours => " + (days * 24 + 1) + ")";
+		jdbc.sql("UPDATE reminder SET starts_at = starts_at - " + ago + ", due_at = due_at - " + ago
+				+ ", next_at = next_at - " + ago).update();
+	}
+
+	private void done(String person, Instant seenNextAt) {
+		post(person, "/api/reminders/" + bins + "/done", Map.of("seenNextAt", seenNextAt.toString())).expectStatus()
+				.isNoContent();
+	}
+
+	private Instant time(String column) {
+		return jdbc.sql("SELECT " + column + " FROM reminder")
+				.query((row, number) -> row.getObject(1, OffsetDateTime.class).toInstant())
+				.single();
 	}
 
 	private RestTestClient.ResponseSpec add(String person, int inSeconds) {
