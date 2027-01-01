@@ -198,7 +198,7 @@ class FeatureRequests {
 			}
 			catch (GitHubRuns.Refused ex) {
 				log.warn("GitHub refused feature request {}: {}", one.id(), ex.getMessage());
-				finish(one, RunResult.failed("setup"));
+				finish(one, RunResult.failed("github"));
 			}
 			catch (IOException ex) {
 				log.warn("Will try feature request {} again: {}", one.id(), ex.toString());

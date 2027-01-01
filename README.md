@@ -71,7 +71,7 @@ request on GitHub. It never merges anything. To turn it on:
 2. On GitHub, open Settings > Developer settings > Personal access tokens > Fine-grained
    tokens. Create one for **only** this repository, with **Actions: Read and write** and nothing
    else.
-3. Add it to `.env` as `FEATURE_REQUESTS_TOKEN=...`, and start the app again. If your copy of
+3. Add it to `.env` as `GITHUB_ACCESS_TOKEN=...`, and start the app again. If your copy of
    this repository has another address, also add `FEATURE_REQUESTS_REPOSITORY=owner/name`.
 
 **What the bot writes is public**, and anyone signed in to the app can start it. See

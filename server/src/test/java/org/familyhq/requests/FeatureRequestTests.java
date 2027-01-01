@@ -225,7 +225,7 @@ class FeatureRequestTests {
 		add(false);
 		github.status = status;
 		requests.check();
-		assertThat(failure()).isEqualTo("setup");
+		assertThat(failure()).isEqualTo("github");
 	}
 
 	@Test

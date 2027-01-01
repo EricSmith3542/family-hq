@@ -38,11 +38,12 @@ export const STATUSES: Record<FeatureRequest['status'], string> = {
 /** Those not listed here need someone to look at the run on GitHub. */
 const FAILURES: Record<string, string> = {
   daily_limit: 'The bot has done all it may do for one day.',
+  github: 'GitHub refused. The token in .env may have expired, or the bot may be turned off.',
   limit: 'The Claude account has reached its limit.',
   no_changes: 'Claude made no changes. Try describing it differently.',
   protected_files: 'Claude tried to change files that it may not change.',
   run_limit: 'This was too big for one run. Ask for something smaller.',
-  setup: 'GitHub refused. Its token may have expired, or the bot may be turned off.',
+  setup: 'The bot is not fully set up. Its owner needs to check the steps in its README.',
   sign_in: 'The bot could not sign in to Claude. Its token may be missing or expired.',
   time_limit: 'Claude ran out of time. Ask for something smaller.',
   unreachable: 'GitHub could not be reached.',
