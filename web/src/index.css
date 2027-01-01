@@ -472,6 +472,15 @@ dialog::backdrop {
   margin-bottom: 1rem;
 }
 
+.snooze-minutes {
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.snooze-minutes input {
+  flex: 0 1 5rem;
+}
+
 small {
   display: block;
   color: var(--muted);

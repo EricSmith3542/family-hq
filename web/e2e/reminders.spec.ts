@@ -169,6 +169,33 @@ test('opening the app from a notification can finish a reminder', async ({ brows
   await expect(alex.page.getByText('This reminder is already finished.')).toBeVisible()
 })
 
+test('a reminder can be snoozed for a chosen number of minutes', async ({ browser }) => {
+  const title = unique('Plants')
+  const { page } = await Device.open(browser, 'Alex', '/reminders')
+  await page.getByLabel('New reminder').fill(title)
+  await page.getByLabel('Hours').fill('2')
+  await page.getByRole('button', { name: 'Remind me' }).click()
+  await page.getByRole('button', { name: `Open ${title}` }).click()
+  const screen = page.getByRole('dialog', { name: 'Reminder' })
+  const box = screen.getByLabel('Minutes (1 to 30)')
+  await expect(box).toHaveValue('5')
+  const dueAt = () => sql(`SELECT due_at FROM reminder WHERE title = '${title}'`)
+  const before = dueAt()
+
+  await box.fill('31')
+  await screen.getByRole('button', { name: 'Snooze', exact: true }).click()
+  await expect(screen.locator('input:invalid')).toHaveCount(1)
+  await expect(screen).toBeVisible()
+  expect(dueAt()).toBe(before)
+
+  await box.fill('17')
+  await screen.getByRole('button', { name: 'Snooze', exact: true }).click()
+  await expect(screen).toBeHidden()
+  const minutesLeft = sql(`SELECT round(extract(epoch FROM due_at - now()) / 60) FROM reminder
+    WHERE title = '${title}'`)
+  expect(minutesLeft).toBe('17')
+})
+
 test('on a phone, the private option has a line of its own above the button', async ({ browser }) => {
   const { page } = await Device.open(browser, 'Alex', '/reminders')
   await page.setViewportSize({ width: 360, height: 800 })
