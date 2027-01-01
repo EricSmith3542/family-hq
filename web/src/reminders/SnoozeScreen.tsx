@@ -9,6 +9,8 @@ export function SnoozeScreen({ api, id, onClose }: { api: Api; id: string; onClo
   const dialog = useRef<HTMLDialogElement>(null)
   const [reminder, setReminder] = useState<Loaded>('loading')
   const [failed, setFailed] = useState(false)
+  // Kept as text, so that the box can be cleared while typing.
+  const [minutes, setMinutes] = useState('5')
 
   useEffect(() => {
     // A real dialog: the browser handles focus, the Escape key and the page behind it.
@@ -45,6 +47,27 @@ export function SnoozeScreen({ api, id, onClose }: { api: Api; id: string; onClo
               </button>
             ))}
           </div>
+          <form
+            className="snooze-minutes"
+            onSubmit={(event) => {
+              event.preventDefault()
+              act('snooze', { minutes: Number(minutes) })
+            }}
+          >
+            <label htmlFor="snooze-minutes">Minutes (1 to 30)</label>
+            <input
+              id="snooze-minutes"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={30}
+              step={1}
+              required
+              value={minutes}
+              onChange={(event) => setMinutes(event.target.value)}
+            />
+            <button type="submit">Snooze</button>
+          </form>
           <button type="button" onClick={() => act('done')}>
             Done
           </button>
