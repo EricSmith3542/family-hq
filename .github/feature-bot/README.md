@@ -102,6 +102,8 @@ No list can cover everything: the app's ordinary code and tests also run on your
 - Claude works on a copy. The bot's scripts and prompts, and the Git settings used
   afterwards, come from the original, so changing them in the copy does nothing.
 - The project's checks run in a separate job that has no secrets.
+- GitHub gives the token only to runs on `main`, and only to the plan and build jobs. See
+  [Set up](#set-up).
 
 **Not protected:** Claude's own process, which needs the token to work. A fault in Claude
 Code or Linux could still expose it, and commands can use the internet, so a stolen token
@@ -116,17 +118,72 @@ project code in the plan or build job outside `run-claude.sh`. The tests check t
 
 ## Set up
 
-1. Choose how to pay. **An API key is safer:** see [Settings](#settings). To use your Claude
-   plan instead, run `claude setup-token`, then save the token it prints. The command asks
-   for it, so it stays out of your command history:
+The Claude secret goes into a GitHub **environment** that only the `main` branch may use. That is
+free for a public repository. Do the steps in this order, as the owner, in a folder with this
+repository.
+
+1. Make the environment, and allow only chosen branches:
 
    ```sh
-   gh secret set CLAUDE_CODE_OAUTH_TOKEN
+   gh api --method PUT 'repos/{owner}/{repo}/environments/feature-bot' \
+     -F 'deployment_branch_policy[protected_branches]=false' \
+     -F 'deployment_branch_policy[custom_branch_policies]=true'
    ```
 
-   It lasts a year. Runs count towards the limits of your Claude plan.
-2. On GitHub, open Settings > Actions > General and turn on **Allow GitHub Actions to
+2. Choose `main`, as a branch and not a tag:
+
+   ```sh
+   gh api --method POST 'repos/{owner}/{repo}/environments/feature-bot/deployment-branch-policies' \
+     -f name=main -f type=branch
+   ```
+
+3. Check the rule. This must print `branch main` and nothing else:
+
+   ```sh
+   gh api 'repos/{owner}/{repo}/environments/feature-bot/deployment-branch-policies' \
+     --jq '.branch_policies[] | "\(.type) \(.name)"'
+   ```
+
+4. Choose how to pay, and save **one** secret. Both commands ask for the value, so it stays out
+   of your command history. Never leave out `--env feature-bot`.
+   - **An API key is safer.** First [set a firm limit on money](#set-a-firm-limit-on-money). Then:
+
+     ```sh
+     gh secret set ANTHROPIC_API_KEY --env feature-bot
+     ```
+
+   - To use your Claude plan, run `claude setup-token`, then save the token it prints. It lasts a
+     year, and runs count towards the limits of your plan:
+
+     ```sh
+     gh secret set CLAUDE_CODE_OAUTH_TOKEN --env feature-bot
+     ```
+
+5. Look for a copy in the wrong place. The first command must show your secret. The second must
+   show no Claude secret, **under any name**:
+
+   ```sh
+   gh secret list --env feature-bot
+   gh secret list
+   ```
+
+   If the second shows one, delete it with `gh secret delete NAME`. Any workflow on any branch
+   could use it. If others could have started one, also replace the token or key.
+6. On GitHub, open **Settings** > **Actions** > **General** and turn on **Allow GitHub Actions to
    create and approve pull requests**.
+
+To do steps 1 and 2 on GitHub instead, open **Settings** > **Environments** > **New
+environment**. Name it `feature-bot`, set **Deployment branches** to **Selected branches and
+tags**, and add `main` as a **Branch**. Do not choose **Protected branches only**: without a
+branch protection rule, it allows every branch. Leave **Required reviewers** and **Wait timer**
+off, or each run waits for them and holds up the ones behind it.
+
+**If this goes wrong:** without the rule, or with a secret for the whole repository, anyone who
+can start a workflow could use the secret from an old copy of this workflow on another branch,
+without today's protections. The bot looks for both before it uses a secret, and stops with the
+reason `setup`. It cannot see a secret saved under another name. From another branch or a tag it
+stops with the reason `branch`. These checks are only a second layer, because a copy could leave
+them out. GitHub's rule for the environment is the real protection.
 
 ## Start it by hand
 
@@ -139,15 +196,15 @@ with the request, the questions and the answers together in `conversation`.
 
 Each run leaves a file called `result` that says how it went. Runs wait for each other, up to
 100 at a time. To try again, start a new run. Running an old one again never asks Claude
-again. If it would have to, it stops with the reason `rerun`, or with `expired` if the files it
-needs are gone.
+or opens a pull request, and gives the reason `rerun`. If a file from an earlier step cannot be
+downloaded, the reason is `expired`.
 
 ## Settings
 
 | To | Do this |
 |---|---|
-| Pay by use with an API key, instead of using your plan | `gh secret set ANTHROPIC_API_KEY`. It is used whenever it exists |
-| Go back to your plan | `gh secret delete ANTHROPIC_API_KEY` |
+| Pay by use with an API key, instead of using your plan | `gh secret set ANTHROPIC_API_KEY --env feature-bot`. It is used whenever it exists |
+| Go back to your plan | `gh secret delete ANTHROPIC_API_KEY --env feature-bot` |
 | Allow another number of runs a day | `gh variable set FEATURE_BOT_DAILY_RUNS --body 10`. From 1 to 99. The default is 5 |
 | Change what one run may use | Change `BUDGET` in `feature-request.yml`. See [Limits](#limits) |
 | Keep the files of a run for longer | Change `KEEP_DAYS` in `feature-request.yml`. The app must read `result` before then |
@@ -176,8 +233,9 @@ to an API key before other people start using this.
   over. A run that is stopped opens no pull request, but what it used is still spent.
 
 **These limits prevent accidents and ordinary overuse. They are not a firm limit on money.**
-Five runs a day could still cost about $90 a day. They also do not stop anyone who can start
-workflows from another branch, delete runs, or change the repository's variables or these files.
+Five runs a day could still cost about $90 a day. They also do not stop anyone who can delete
+runs, or change the repository's variables or these files. The app's token
+[can delete runs](#the-apps-github-token).
 
 ### Set a firm limit on money
 
@@ -191,10 +249,51 @@ organization in the [Claude Console](https://platform.claude.com/):
    limits**, select that workspace, and choose **Set limit** next to **Monthly spend limit**.
 3. Under [API keys](https://platform.claude.com/settings/keys), select that workspace, choose
    **Create key**, and make sure the key works only in that workspace.
-4. Run `gh secret set ANTHROPIC_API_KEY` and paste the key.
+4. Run `gh secret set ANTHROPIC_API_KEY --env feature-bot` and paste the key. The environment must
+   [exist first](#set-up).
 
 Anthropic explains [workspace limits](https://platform.claude.com/docs/en/manage-claude/workspaces#workspace-limits)
 and [how to make a workspace and key](https://support.claude.com/en/articles/9796807).
+
+## The app's GitHub token
+
+The app starts the bot with a fine-grained personal access token. The main README says how to make
+one, under [Feature requests](../../README.md#feature-requests). Keep to this:
+
+- **Only this repository, and only Actions: Read and write.** GitHub adds read access to metadata.
+- Give it a short expiry, such as 90 days.
+- Keep it only on the server. Never send it to a browser, write it to a log, or send it to the
+  address that GitHub gives for downloading a file, which belongs to a storage service.
+- Leave it blank in preview copies.
+
+**Someone who steals it could:**
+
+- start the bot on `main` with their own request. That spends money, and can open pull requests
+  with code they asked for
+- delete runs, so that the daily limit forgets them. Then only a
+  [firm limit on money](#set-a-firm-limit-on-money) stops the spending
+- start any other workflow that can be started by hand, from any branch, including old copies of
+  this one. Those get no Claude secret, but can use whatever else that copy allows. So delete old
+  branches that have one
+- run old runs again with debug logging, which shows the whole request, or with GitHub's debugger,
+  which can run commands in a job. The jobs here that hold the Claude secret or can write do not
+  run again
+- approve tests that wait for approval, cancel runs, turn workflows off, and delete logs, files and
+  caches
+
+**They could not** read the Claude secret through GitHub, use it from another branch, change the
+environment or its rule, change code or settings, save secrets, merge, or reach other repositories.
+GitHub asks for [other permissions](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens)
+for those. A request still reaches Claude, whose own process holds the secret: see
+[Who can read the Claude token](#who-can-read-the-claude-token).
+
+**If it may be stolen:**
+
+1. On GitHub, open your own **Settings** > **Developer settings** > **Personal access tokens** >
+   **Fine-grained tokens**, and choose **Delete** next to it. It stops working.
+2. Run `gh workflow disable "Feature request"`, and look at the recent runs and pull requests.
+   Runs could be missing from the list.
+3. Make a new token, and turn the bot on again with `gh workflow enable "Feature request"`.
 
 ## Test the scripts
 

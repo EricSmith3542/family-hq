@@ -2,6 +2,9 @@
 # Runs before anything that costs money, and exits with 1 if this run may not go on. Tells
 # GitHub why, as `failure` and `detail`.
 #
+# First come the branch and the set-up. Those checks find mistakes. What keeps the Claude
+# secret from other branches is GitHub's rule for the environment, not this script.
+#
 # A run may go on if fewer than the limit were asked for in the 24 hours before it. The count
 # comes from GitHub's own list, on every branch. Runs that never reached Claude are left out,
 # such as those stopped here. Whatever cannot be read or recognised counts, or stops the run.
@@ -17,6 +20,18 @@ fail() {
 unreadable() {
   fail limit_check 'The runs of the last 24 hours could not be counted, so nothing was started. Try again later.'
 }
+
+# A tag can also be called main, so this is the full name.
+[[ $GITHUB_REF == refs/heads/main ]] || fail branch 'The bot runs only from the main branch.'
+
+[[ $SECRET_FOR_ALL == false ]] ||
+  fail setup 'A Claude secret is saved for the whole repository, so other branches can use it. Delete it there, and follow "Set up" in the README of the bot.'
+# Anyone may read these. GitHub would make a missing environment itself, without any rule.
+environment() { gh api "repos/$GITHUB_REPOSITORY/environments/feature-bot$1"; }
+if [[ $(environment '' | jq '.deployment_branch_policy.custom_branch_policies') != true ||
+  $(environment /deployment-branch-policies | jq -c '[.branch_policies[] | [.type, .name]]') != '[["branch","main"]]' ]]; then
+  fail setup 'The environment feature-bot is missing, is not limited to main, or could not be read. Follow "Set up" in the README of the bot.'
+fi
 
 # publish.sh checks this again.
 [[ $REQUEST_ID =~ ^[A-Za-z0-9-]{1,40}$ ]] || fail request_id 'Use 1 to 40 letters, numbers and dashes.'
