@@ -79,11 +79,13 @@ isolated bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid true < /dev/n
 # own process, from the commands it runs. No settings are loaded, because the hooks in them
 # would run outside that protection.
 #
+# What it prints as errors is dropped, because the log is public and it knows the request.
+#
 # Its commands can write only to the copy, /tmp, and these two folders for packages.
 status=0
 answer=$(
   { printf '%s\n%s\n' "$name" "$secret"; cat; } |
-    isolated bash -c 'IFS= read -r name; IFS= read -r value; export "$name=$value"; exec "$@"' bash \
+    isolated bash -c 'IFS= read -r name; IFS= read -r value; export "$name=$value"; exec "$@" 2> /dev/null' bash \
     env CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
     timeout --kill-after=30s "${TIME_LIMIT:-20m}" \
     claude -p "${options[@]}" \
@@ -106,16 +108,20 @@ export -n secret
 
 if ! jq -e '.is_error == false and .structured_output' <<< "$answer" > /dev/null 2>&1; then
   message=$(jq -r '.result // empty' <<< "$answer" 2> /dev/null || true)
-  message=${message//"$secret"/***}
+  # The message could repeat the request, so only known words and numbers from it are published.
+  day='((mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec) )?([0-9]{1,2},? )?(at )?'
+  known=
   shopt -s nocasematch
   if [[ $(jq -r '.is_error' <<< "$answer" 2> /dev/null) != true ]]; then
     fail other
   elif [[ $message =~ (hit\ your.*limit|usage\ limit|rate\ limit|credit\ balance) ]]; then
-    fail limit "$message"
+    [[ $message =~ resets\ $day[0-9]{1,2}(:[0-9]{2})?\ ?[ap]m ]] && known=${BASH_REMATCH[0]}
+    fail limit "A limit of the Claude account was reached. $known"
   elif [[ $message =~ (/login|api\ key|authentication|oauth) ]]; then
-    fail sign_in "$message"
+    fail sign_in 'Claude refused the token or API key.'
   fi
-  fail other "$message"
+  [[ $message =~ API\ Error:\ [0-9]{3} ]] && known=${BASH_REMATCH[0]}
+  fail other "Claude Code stopped with exit code $status. $known"
 fi
 
 jq '.structured_output' <<< "$answer" > "$output"

@@ -10,7 +10,8 @@ then, start it by hand.
 4. **Open a pull request.** It is a draft if any check failed or did not finish, or if it
    changes a file that [needs a closer look](#before-you-run-a-branch).
 
-**Everything is public,** including the request, questions and plan.
+**What Claude writes is public.** The request is not published, but it can still leak, so never
+put anything private in it. See [What is public](#what-is-public).
 
 ## It never merges
 
@@ -21,6 +22,51 @@ then, start it by hand.
   the "Protect main" rules require them.
 
 Keep all three when changing the bot, and leave auto-merge off for the repository.
+
+## What is public
+
+Anyone signed in to GitHub can see these, and some need no account:
+
+| What | Where | For how long |
+|---|---|---|
+| The title, plan, questions and suggested answers from Claude | The files `plan` and `result` of the run | 7 days |
+| Claude's change and its description | The file `built` of the run | 7 days |
+| The same change and description, the request ID, and the results of the checks | The pull request, its branch and its commit | Until someone deletes them. A pull request cannot be deleted, only closed |
+| The request ID, the output of the checks, and why a run stopped | The run and its logs | 90 days, unless you [change it](#keep-logs-for-less-time) |
+
+**Not published:** the request, and the answers someone gave to questions. The request ID is, so
+do not put a name in it.
+
+**What can still leak:**
+
+- Claude has read the request, and could repeat a part of it in any of the places above. It is
+  told to leave out personal details, but nothing can guarantee that.
+- **Never turn on debug logging** for this workflow, or choose it when running an old run again.
+  GitHub's
+  [diagnostic log](https://docs.github.com/en/actions/how-tos/monitor-workflows/enable-debug-logging)
+  contains the whole request, and anyone who can read the logs can download it. Only people who
+  can change or run workflows here can turn it on.
+- GitHub gives the request to the computer of every job. The check job runs code that Claude
+  wrote, which could read it there and print it.
+- GitHub and Anthropic receive the request, and so does any GitHub app or webhook on this
+  repository that is told about started workflows.
+
+**So the form in the app must show "This will be public" next to its Send button,** and say what
+that means: "Your words are not published, but the feature, the plan and any questions made from
+them are. Leave out names, health, money, addresses and anything else private."
+
+### Keep logs for less time
+
+A repository admin can do this. It also applies to the runs themselves, to checks and to the logs
+of every other workflow here, and only to new ones:
+
+1. On GitHub, open the repository's **Settings**, then **Actions** > **General**.
+2. Under **Check, workflow run, status, artifact and log retention**, enter 1 to 90 days.
+3. Choose **Save**.
+
+[GitHub's own steps](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#setting-the-check-workflow-run-status-artifact-and-log-retention-period-for-a-repository)
+have more. Files from a run are kept for `KEEP_DAYS` in `feature-request.yml`, but never longer
+than this setting.
 
 ## Before you run a branch
 
@@ -37,7 +83,7 @@ merged first.
   sync, sign-in, server settings, database, build, package and test settings, scripts, `.env`
   files, `.gitignore`, README files, programs, and names with unusual letters.
 
-Next come the results of the checks, taken from GitHub. Text from Claude and from the request
+Next come the results of the checks, taken from GitHub. Text from Claude
 is always below them, under its own heading and without formatting, so it cannot hide or
 imitate them. **This does not prove the results are true.** The checks run code that Claude
 wrote, so a harmful change could make its own checks pass. It cannot affect later
@@ -93,7 +139,8 @@ with the request, the questions and the answers together in `conversation`.
 
 Each run leaves a file called `result` that says how it went. Runs wait for each other, up to
 100 at a time. To try again, start a new run. Running an old one again never asks Claude
-again. If it would have to, it stops with the reason `rerun`.
+again. If it would have to, it stops with the reason `rerun`, or with `expired` if the files it
+needs are gone.
 
 ## Settings
 
@@ -103,6 +150,7 @@ again. If it would have to, it stops with the reason `rerun`.
 | Go back to your plan | `gh secret delete ANTHROPIC_API_KEY` |
 | Allow another number of runs a day | `gh variable set FEATURE_BOT_DAILY_RUNS --body 10`. From 1 to 99. The default is 5 |
 | Change what one run may use | Change `BUDGET` in `feature-request.yml`. See [Limits](#limits) |
+| Keep the files of a run for longer | Change `KEEP_DAYS` in `feature-request.yml`. The app must read `result` before then |
 | Use another model | `gh variable set FEATURE_BOT_MODEL --body opus`. The default is `sonnet` |
 | Turn the bot off | `gh workflow disable "Feature request"` |
 
