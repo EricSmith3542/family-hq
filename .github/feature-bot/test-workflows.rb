@@ -23,7 +23,9 @@ end
 expect(tests.to_s !~ secret, 'The tests must not use a secret.')
 expect(tests['permissions'] == { 'contents' => 'read' }, 'The tests must only read.')
 
-with_secret = jobs.select { |_, job| job.to_s =~ secret }.keys
+# The limit job may only ask whether a secret is there. It sees none that is saved correctly.
+asks = "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}"
+with_secret = jobs.select { |name, job| (name == 'limit' ? job.to_s.sub(asks, '') : job.to_s) =~ secret }.keys
 expect(with_secret == %w[plan build], "Only plan and build may use a secret, not: #{with_secret}")
 can_write = jobs.select { |_, job| job['permissions'].to_s.include?('write') }.keys
 expect(can_write == %w[publish], "Only publish may write to GitHub, not: #{can_write}")
@@ -44,21 +46,32 @@ expect(limit['steps'].to_a.any? { |step| step['run'] == '.github/feature-bot/che
 expect(([limit] + limit['steps'].to_a).none? { |part| part.key?('if') || part.key?('continue-on-error') },
        'The limit job must not skip its check, or ignore that it failed.')
 expect(limit['steps'].to_a.none? { |step| step['run'].to_s =~ project_code }, 'The limit job must not run project code.')
+first_on_main = "github.ref == 'refs/heads/main' && github.run_attempt == '1'"
 can_list = jobs.select { |_, job| job['permissions'].to_s =~ /actions|-all/ }.keys
 expect(can_list == %w[limit], "Only limit may read the list of runs, not: #{can_list}")
 with_secret.each do |name|
   job = jobs[name]
   expect(Array(job['needs']).include?('limit'), "#{name} uses a secret, so it must need the limit job.")
   # Without always() and similar, a job starts only if the jobs it needs worked.
-  expect(job['if'].to_s.start_with?("github.run_attempt == '1'") && job['if'] !~ /\|\||always|failure|cancelled/,
-         "#{name} uses a secret, so it must start only once, after the limit job.")
+  expect(job['if'].to_s.start_with?(first_on_main) && job['if'] !~ /\|\||always|failure|cancelled/,
+         "#{name} uses a secret, so it must start only once, on main, after the limit job.")
+  # GitHub gives the secrets in this environment only to runs on main.
+  expect(job['environment'] == { 'name' => 'feature-bot', 'deployment' => false }, "#{name} uses a secret, so it must name the environment.")
   job['steps'].each do |step|
     next unless step['env'].to_s =~ secret
     expect(step['env']['BUDGET'].to_s =~ /\A[1-9]\d?\z/, "#{name} must limit what one run may use.")
   end
 end
+in_environment = jobs.select { |_, job| job.key?('environment') }.keys
+expect(in_environment == with_secret, "Only jobs that use a secret may name an environment, not: #{in_environment - with_secret}")
+can_write.each do |name|
+  expect(jobs[name]['if'].to_s.include?("&& #{first_on_main} &&") && jobs[name]['if'] !~ /\|\|/, "#{name} can write, so it must start only once, on main.")
+end
+limit_env = limit['steps'].to_a.map { |step| step['env'].to_h }.reduce({}, :merge)
+expect(limit_env['SECRET_FOR_ALL'] == asks, 'The limit job must look for a secret in the wrong place.')
 # check-limit.sh leaves these two out when it looks for jobs that may have cost money.
 script = File.read("#{__dir__}/check-limit.sh")
+expect(script.include?('/environments/feature-bot$1'), 'check-limit.sh must look at the same environment.')
 %w[limit report].each do |id|
   expect(script.include?(%(.name == "#{jobs.dig(id, 'name')}")), "check-limit.sh must know the name of the #{id} job.")
 end
