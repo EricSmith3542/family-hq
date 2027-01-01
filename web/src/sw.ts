@@ -35,7 +35,7 @@ self.addEventListener('push', (event) => {
       data: content.url,
       ...(content.tag && { tag: content.tag, renotify: true }),
       // Not shown on every device, so tapping the notification does the same.
-      actions: [{ action: 'snooze', title: 'Snooze…' }],
+      ...(reminderIn(content.url) && { actions: [{ action: 'snooze', title: 'Snooze…' }] }),
     } as NotificationOptions),
   )
 })
@@ -44,6 +44,11 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   event.waitUntil(open(event.notification.data))
 })
+
+/** The reminder that an address opens, if any. */
+function reminderIn(path: string) {
+  return new URL(path, self.location.origin).searchParams.get('reminder')
+}
 
 /** Uses a window that is already open, so nothing typed there is lost. */
 async function open(path: string) {
@@ -55,5 +60,6 @@ async function open(path: string) {
     return
   }
   await existing.focus()
-  existing.postMessage({ type: 'OPEN_REMINDER', id: url.searchParams.get('reminder') })
+  const id = reminderIn(path)
+  existing.postMessage(id ? { type: 'OPEN_REMINDER', id } : { type: 'OPEN_SCREEN', path })
 }

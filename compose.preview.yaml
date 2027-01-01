@@ -12,6 +12,8 @@ services:
   server:
     environment:
       SPRING_DATASOURCE_PASSWORD: *password
+      # A request here would start the real bot, which costs money.
+      FAMILY_HQ_REQUESTS_TOKEN: ""
 
   sync-setup:
     environment:

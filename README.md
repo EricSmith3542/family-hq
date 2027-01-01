@@ -62,6 +62,21 @@ The Theme menu at the top changes how the app looks on that device.
 Subscriptions shows costs in US dollars. For another currency, add its code to `.env`, such
 as `CURRENCY=EUR`, and start the app again. This does not convert costs already entered.
 
+### Feature requests
+
+Requests sends an idea to a bot, which plans it, may ask questions, builds it and opens a pull
+request on GitHub. It never merges anything. To turn it on:
+
+1. Set up the bot, as its [README](.github/feature-bot/README.md#set-up) explains.
+2. On GitHub, open Settings > Developer settings > Personal access tokens > Fine-grained
+   tokens. Create one for **only** this repository, with **Actions: Read and write** and nothing
+   else.
+3. Add it to `.env` as `FEATURE_REQUESTS_TOKEN=...`, and start the app again. If your copy of
+   this repository has another address, also add `FEATURE_REQUESTS_REPOSITORY=owner/name`.
+
+**What the bot writes is public**, and anyone signed in to the app can start it. See
+[decision 0007](docs/decisions/0007-feature-requests.md).
+
 | To | Run |
 |---|---|
 | Stop the app and keep its data | `docker compose down` |

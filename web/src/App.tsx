@@ -6,7 +6,7 @@ import { SignOutWatcher } from './account/SignOutWatcher.tsx'
 import { FEATURES } from './features.ts'
 import type { FeatureProps } from './shell/feature.ts'
 import { Home } from './shell/Home.tsx'
-import { HOME, usePath } from './shell/navigation.ts'
+import { goTo, HOME, usePath } from './shell/navigation.ts'
 import { ScreenLink } from './shell/ScreenLink.tsx'
 import { SyncStatus } from './sync/SyncStatus.tsx'
 import { ThemePicker } from './theme/ThemePicker.tsx'
@@ -24,6 +24,7 @@ export default function App({ database, authenticator, onSignedOut, ...props }: 
   // Home, unless the address is a feature's.
   const feature = FEATURES.find(({ id }) => path === `/${id}`)
   const heading = useHeadingFocus(path)
+  useTappedNotification()
 
   return (
     // Lets every component below reach the database with usePowerSync().
@@ -55,6 +56,17 @@ export default function App({ database, authenticator, onSignedOut, ...props }: 
       </main>
     </PowerSyncContext.Provider>
   )
+}
+
+/** Opens the screen that a notification is about. Sent by sw.ts when the app was already open. */
+function useTappedNotification() {
+  useEffect(() => {
+    const receive = (event: MessageEvent) => {
+      if (event.data?.type === 'OPEN_SCREEN' && window.location.pathname !== event.data.path) goTo(event.data.path)
+    }
+    navigator.serviceWorker?.addEventListener('message', receive)
+    return () => navigator.serviceWorker?.removeEventListener('message', receive)
+  }, [])
 }
 
 /** Starts each newly opened screen at its top, for eyes, keyboards and screen readers. */

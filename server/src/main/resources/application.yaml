@@ -5,6 +5,11 @@ spring:
     hikari:
       # Fail quickly when the database is down, instead of waiting 30 seconds.
       connection-timeout: 3000
+  task:
+    scheduling:
+      pool:
+        # So that waiting for GitHub does not hold up reminders.
+        size: 2
 
 server:
   # Only this computer can connect unless a deployment deliberately changes it.
@@ -39,3 +44,11 @@ family-hq:
     currency: USD
     # How often to look for renewals that have passed, to plan the next reminder.
     check-every: 1m
+
+  requests:
+    # Where the bot runs, and a token that may start it there. Without a token, the app
+    # says that requests are not set up.
+    github: https://api.github.com
+    repository: EricSmith3542/family-hq
+    token: ""
+    check-every: 15s
